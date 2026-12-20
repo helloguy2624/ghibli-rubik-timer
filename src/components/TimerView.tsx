@@ -87,7 +87,7 @@ export const TimerView: React.FC<Props> = ({
   const holdReadyRef = useRef<boolean>(false);
   const holdTimerIdsRef = useRef<number[]>([]);
   const startPerfRef = useRef<number>(0);
-  const rafRef = useRef<number>(0);
+  const solveRafRef = useRef<number>(0);
   const inspectionStartPerfRef = useRef<number>(0);
   const inspectionAlertsRef = useRef<{ a8: boolean; a12: boolean; a15: boolean }>({
     a8: false,
@@ -120,6 +120,8 @@ export const TimerView: React.FC<Props> = ({
       return;
     }
 
+    let inspRafId = 0;
+
     const tick = () => {
       const elapsedSec = (performance.now() - inspectionStartPerfRef.current) / 1000;
       const nextSec = Math.ceil(15 - elapsedSec);
@@ -149,16 +151,22 @@ export const TimerView: React.FC<Props> = ({
       }
 
       if (phaseRef.current === 'inspecting' || (phaseRef.current === 'holding' && cameFromInspectionRef.current)) {
-        rafRef.current = requestAnimationFrame(tick);
+        inspRafId = requestAnimationFrame(tick);
       }
     };
 
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
+    inspRafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(inspRafId);
   }, [phase, holdingFromInspection, settings.inspectionAudio]);
+
+  // Cleanup solve loop on unmount
+  useEffect(() => {
+    return () => cancelAnimationFrame(solveRafRef.current);
+  }, []);
 
   // Solve running loop (direct DOM text update to avoid 60fps React re-renders on CPU)
   const startSolveLoop = useCallback(() => {
+    cancelAnimationFrame(solveRafRef.current);
     startPerfRef.current = performance.now();
     lastPhaseMarkRef.current = startPerfRef.current;
     phasesRef.current = [];
@@ -173,9 +181,9 @@ export const TimerView: React.FC<Props> = ({
           settings.precision
         );
       }
-      rafRef.current = requestAnimationFrame(tick);
+      solveRafRef.current = requestAnimationFrame(tick);
     };
-    rafRef.current = requestAnimationFrame(tick);
+    solveRafRef.current = requestAnimationFrame(tick);
   }, [settings.hideWhileSolving, settings.precision]);
 
   const stopSolve = useCallback(() => {
@@ -198,7 +206,7 @@ export const TimerView: React.FC<Props> = ({
       finalPhases = [...phasesRef.current, lastSplit];
     }
 
-    cancelAnimationFrame(rafRef.current);
+    cancelAnimationFrame(solveRafRef.current);
     setPhaseSync('idle');
     justStoppedRef.current = true;
 
