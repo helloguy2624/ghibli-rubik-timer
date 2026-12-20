@@ -1,0 +1,757 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Edit2,
+  Eye,
+  EyeOff,
+  Lock,
+  Sparkles,
+  Timer as TimerIcon,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
+import type { Penalty, PuzzleType, Solve, TimerSettings, WcaSummary } from '../types/rubik';
+import { getThemeClasses } from '../utils/themeTokens';
+import { formatTime, getEffectiveTime } from '../utils/wcaStats';
+import { playInspectionAlert } from '../utils/sound';
+import { ScramblePreview } from './ScramblePreview';
+
+type TimerPhase = 'idle' | 'arming_inspection' | 'inspecting' | 'holding' | 'running';
+type HoldColorStage = 'brown' | 'gold' | 'green';
+
+interface Props {
+  puzzle: PuzzleType;
+  scramble: string;
+  canGoPrevScramble: boolean;
+  isScrambleLocked: boolean;
+  settings: TimerSettings;
+  lastSolve: Solve | null;
+  summary: WcaSummary;
+  isZen: boolean;
+  onZenChange: (zen: boolean) => void;
+  onNextScramble: () => void;
+  onPrevScramble: () => void;
+  onSetCustomScramble: (s: string) => void;
+  onToggleLockScramble: () => void;
+  onCompleteSolve: (timeMs: number, penalty: Penalty, phases?: number[]) => void;
+  onUpdateLastPenalty: (penalty: Penalty) => void;
+  onDeleteLastSolve: () => void;
+  onToggleInspection: () => void;
+  onOpenModalCheck: () => boolean; // returns true if any modal is open
+}
+
+export const TimerView: React.FC<Props> = ({
+  puzzle,
+  scramble,
+  canGoPrevScramble,
+  isScrambleLocked,
+  settings,
+  lastSolve,
+  summary,
+  isZen,
+  onZenChange,
+  onNextScramble,
+  onPrevScramble,
+  onSetCustomScramble,
+  onToggleLockScramble,
+  onCompleteSolve,
+  onUpdateLastPenalty,
+  onDeleteLastSolve,
+  onToggleInspection,
+  onOpenModalCheck,
+}) => {
+  const t = getThemeClasses(settings.theme);
+
+  const [phase, setPhase] = useState<TimerPhase>('idle');
+  const [holdStage, setHoldStage] = useState<HoldColorStage>('brown');
+  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [inspectionLeftSec, setInspectionLeftSec] = useState<number>(15);
+  const [inspectionPenalty, setInspectionPenalty] = useState<Penalty>('OK');
+  const [holdingFromInspection, setHoldingFromInspection] = useState<boolean>(false);
+  const [currentPhases, setCurrentPhases] = useState<number[]>([]);
+  const [pbBanner, setPbBanner] = useState<boolean>(false);
+
+  // Scramble edit / copy state
+  const [editingScramble, setEditingScramble] = useState(false);
+  const [customScrambleInput, setCustomScrambleInput] = useState(scramble);
+  const [copiedScramble, setCopiedScramble] = useState(false);
+
+  // Typing mode state
+  const [typedInput, setTypedInput] = useState('');
+
+  // Refs for accurate high-res timing
+  const phaseRef = useRef<TimerPhase>('idle');
+  const holdReadyRef = useRef<boolean>(false);
+  const holdTimerIdsRef = useRef<number[]>([]);
+  const startPerfRef = useRef<number>(0);
+  const rafRef = useRef<number>(0);
+  const inspectionStartPerfRef = useRef<number>(0);
+  const inspectionAlertsRef = useRef<{ a8: boolean; a12: boolean; a15: boolean }>({
+    a8: false,
+    a12: false,
+    a15: false,
+  });
+  const inspectionPenaltyRef = useRef<Penalty>('OK');
+  const cameFromInspectionRef = useRef<boolean>(false);
+  const justStoppedRef = useRef<boolean>(false);
+  const phasesRef = useRef<number[]>([]);
+  const lastPhaseMarkRef = useRef<number>(0);
+
+  const setPhaseSync = useCallback(
+    (next: TimerPhase) => {
+      phaseRef.current = next;
+      setPhase(next);
+      onZenChange(next !== 'idle');
+    },
+    [onZenChange]
+  );
+
+  const clearHoldTimers = () => {
+    holdTimerIdsRef.current.forEach((id) => window.clearTimeout(id));
+    holdTimerIdsRef.current = [];
+  };
+
+  // Inspection loop
+  useEffect(() => {
+    if (phase !== 'inspecting' && !(phase === 'holding' && holdingFromInspection)) {
+      return;
+    }
+
+    const tick = () => {
+      const elapsedSec = (performance.now() - inspectionStartPerfRef.current) / 1000;
+      const rem = 15 - elapsedSec;
+      setInspectionLeftSec(Math.ceil(rem));
+
+      if (elapsedSec >= 8 && !inspectionAlertsRef.current.a8) {
+        inspectionAlertsRef.current.a8 = true;
+        if (settings.inspectionAudio) playInspectionAlert('8s');
+      }
+      if (elapsedSec >= 12 && !inspectionAlertsRef.current.a12) {
+        inspectionAlertsRef.current.a12 = true;
+        if (settings.inspectionAudio) playInspectionAlert('12s');
+      }
+      if (elapsedSec >= 15 && elapsedSec < 17) {
+        if (!inspectionAlertsRef.current.a15) {
+          inspectionAlertsRef.current.a15 = true;
+          if (settings.inspectionAudio) playInspectionAlert('over');
+        }
+        inspectionPenaltyRef.current = '+2';
+        setInspectionPenalty('+2');
+      } else if (elapsedSec >= 17) {
+        inspectionPenaltyRef.current = 'DNF';
+        setInspectionPenalty('DNF');
+      }
+
+      if (phaseRef.current === 'inspecting' || (phaseRef.current === 'holding' && cameFromInspectionRef.current)) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [phase, holdingFromInspection, settings.inspectionAudio]);
+
+  // Solve running loop
+  const startSolveLoop = useCallback(() => {
+    startPerfRef.current = performance.now();
+    lastPhaseMarkRef.current = startPerfRef.current;
+    phasesRef.current = [];
+    setCurrentPhases([]);
+
+    const tick = () => {
+      if (phaseRef.current !== 'running') return;
+      const now = performance.now();
+      setElapsedMs(now - startPerfRef.current);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, []);
+
+  const stopSolve = useCallback(() => {
+    const now = performance.now();
+    const totalMs = Math.round(now - startPerfRef.current);
+
+    // Multi-phase check
+    if (settings.phasesCount > 1 && phasesRef.current.length + 1 < settings.phasesCount) {
+      const splitDuration = Math.round(now - lastPhaseMarkRef.current);
+      lastPhaseMarkRef.current = now;
+      const updated = [...phasesRef.current, splitDuration];
+      phasesRef.current = updated;
+      setCurrentPhases(updated);
+      return;
+    }
+
+    let finalPhases: number[] | undefined;
+    if (settings.phasesCount > 1) {
+      const lastSplit = Math.round(now - lastPhaseMarkRef.current);
+      finalPhases = [...phasesRef.current, lastSplit];
+    }
+
+    cancelAnimationFrame(rafRef.current);
+    setElapsedMs(totalMs);
+    setPhaseSync('idle');
+    justStoppedRef.current = true;
+
+    const pen = inspectionPenaltyRef.current;
+    const prevPb = summary.pb;
+    const effectiveNew = pen === 'DNF' ? Infinity : totalMs + (pen === '+2' ? 2000 : 0);
+    if (Number.isFinite(effectiveNew) && (prevPb === null || effectiveNew < prevPb)) {
+      setPbBanner(true);
+      setTimeout(() => setPbBanner(false), 3500);
+    }
+
+    onCompleteSolve(totalMs, pen, finalPhases);
+    inspectionPenaltyRef.current = 'OK';
+    setInspectionPenalty('OK');
+    cameFromInspectionRef.current = false;
+    setHoldingFromInspection(false);
+  }, [onCompleteSolve, setPhaseSync, settings.phasesCount, summary.pb]);
+
+  const startInspection = useCallback(() => {
+    inspectionStartPerfRef.current = performance.now();
+    inspectionAlertsRef.current = { a8: false, a12: false, a15: false };
+    inspectionPenaltyRef.current = 'OK';
+    setInspectionPenalty('OK');
+    setInspectionLeftSec(15);
+    setPhaseSync('inspecting');
+  }, [setPhaseSync]);
+
+  const beginHolding = useCallback(() => {
+    if (phaseRef.current === 'holding') return;
+    const fromInspection = phaseRef.current === 'inspecting';
+    cameFromInspectionRef.current = fromInspection;
+    setHoldingFromInspection(fromInspection);
+
+    setPhaseSync('holding');
+    holdReadyRef.current = settings.holdDelayMs === 0;
+
+    if (settings.holdDelayMs === 0) {
+      setHoldStage('green');
+      return;
+    }
+
+    setHoldStage('brown');
+    clearHoldTimers();
+    const midDelay = Math.max(80, Math.round(settings.holdDelayMs * 0.45));
+
+    const t1 = window.setTimeout(() => {
+      if (phaseRef.current === 'holding') setHoldStage('gold');
+    }, midDelay);
+
+    const t2 = window.setTimeout(() => {
+      if (phaseRef.current === 'holding') {
+        holdReadyRef.current = true;
+        setHoldStage('green');
+      }
+    }, settings.holdDelayMs);
+
+    holdTimerIdsRef.current.push(t1, t2);
+  }, [setPhaseSync, settings.holdDelayMs]);
+
+  const releaseHold = useCallback(() => {
+    if (phaseRef.current !== 'holding') return;
+    clearHoldTimers();
+
+    if (holdReadyRef.current) {
+      setPhaseSync('running');
+      startSolveLoop();
+    } else {
+      // Not held long enough: return to inspection if came from inspection, otherwise idle
+      if (cameFromInspectionRef.current) {
+        setPhaseSync('inspecting');
+      } else {
+        setPhaseSync('idle');
+      }
+    }
+  }, [setPhaseSync, startSolveLoop]);
+
+  // Keyboard bindings (Space for timer + Alt shortcuts)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (onOpenModalCheck()) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      if (
+        e.code === 'Escape' &&
+        (phaseRef.current === 'arming_inspection' ||
+          phaseRef.current === 'inspecting' ||
+          phaseRef.current === 'holding')
+      ) {
+        e.preventDefault();
+        clearHoldTimers();
+        cameFromInspectionRef.current = false;
+        setHoldingFromInspection(false);
+        inspectionPenaltyRef.current = 'OK';
+        setInspectionPenalty('OK');
+        setPhaseSync('idle');
+        return;
+      }
+
+      if (settings.inputMode === 'timer') {
+        if (phaseRef.current === 'running') {
+          if (!e.repeat) {
+            e.preventDefault();
+            stopSolve();
+          }
+          return;
+        }
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (e.repeat || justStoppedRef.current) return;
+          if (phaseRef.current === 'idle') {
+            if (settings.inspectionEnabled) {
+              // Step 1 when inspection is enabled: tap OR hold always enters 15s inspection on release
+              setPhaseSync('arming_inspection');
+            } else {
+              beginHolding();
+            }
+          } else if (phaseRef.current === 'inspecting') {
+            // Step 2: during 15s inspection, hold to arm & start the solve timer
+            beginHolding();
+          }
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        justStoppedRef.current = false;
+        if (phaseRef.current === 'arming_inspection') {
+          e.preventDefault();
+          startInspection();
+        } else if (phaseRef.current === 'holding') {
+          e.preventDefault();
+          releaseHold();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [
+    beginHolding,
+    onOpenModalCheck,
+    releaseHold,
+    setPhaseSync,
+    settings.inputMode,
+    settings.inspectionEnabled,
+    startInspection,
+    stopSolve,
+  ]);
+
+  // Touch / Mouse handlers on the timer pad
+  const handlePadPointerDown = (e: React.PointerEvent) => {
+    if (settings.inputMode !== 'timer') return;
+    // Ignore right clicks
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (phaseRef.current === 'running') {
+      stopSolve();
+      return;
+    }
+    if (phaseRef.current === 'idle') {
+      justStoppedRef.current = false;
+      if (settings.inspectionEnabled) {
+        setPhaseSync('arming_inspection');
+      } else {
+        beginHolding();
+      }
+    } else if (phaseRef.current === 'inspecting') {
+      justStoppedRef.current = false;
+      beginHolding();
+    }
+  };
+
+  const handlePadPointerUp = () => {
+    if (settings.inputMode !== 'timer') return;
+    justStoppedRef.current = false;
+    if (phaseRef.current === 'arming_inspection') {
+      startInspection();
+    } else if (phaseRef.current === 'holding') {
+      releaseHold();
+    }
+  };
+
+  // Typing mode submit (supports "12.34" or "1234" -> 12.34s)
+  const handleTypingSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = typedInput.trim();
+    if (!cleaned) return;
+
+    let ms = 0;
+    if (cleaned.includes(':')) {
+      const [mStr, sStr] = cleaned.split(':');
+      ms = Math.round((Number(mStr) * 60 + Number(sStr)) * 1000);
+    } else if (cleaned.includes('.')) {
+      ms = Math.round(Number(cleaned) * 1000);
+    } else {
+      const digits = Number(cleaned);
+      // csTimer convention: 1234 => 12.34s
+      ms = Math.round(digits * 10);
+    }
+
+    if (!Number.isFinite(ms) || ms <= 0) return;
+    onCompleteSolve(ms, 'OK');
+    setTypedInput('');
+  };
+
+  // Compute display string & color
+  const getTimerColorClass = () => {
+    if (phase === 'arming_inspection') {
+      return 'text-[#E9C46A]';
+    }
+    if (phase === 'holding') {
+      if (holdStage === 'brown') return settings.theme === 'night' ? 'text-[#E09F7D]' : 'text-[#A67B5B]';
+      if (holdStage === 'gold') return 'text-[#E9C46A]';
+      return settings.theme === 'night' ? 'text-[#81C784]' : 'text-[#4F8A5B]';
+    }
+    if (phase === 'inspecting') {
+      if (inspectionPenalty === 'DNF') return 'text-[#D95F59]';
+      if (inspectionPenalty === '+2' || inspectionLeftSec <= 3) return 'text-[#E09F7D]';
+      return 'text-[#E9C46A]';
+    }
+    if (phase === 'idle' && lastSolve?.penalty === 'DNF') return 'text-[#D95F59]';
+    return t.textPrimary;
+  };
+
+  const renderMainDisplay = () => {
+    if (phase === 'arming_inspection') {
+      return '15';
+    }
+    if (phase === 'inspecting') {
+      if (inspectionPenalty === 'DNF') return 'DNF';
+      if (inspectionPenalty === '+2') return '+2';
+      return `${Math.max(1, inspectionLeftSec)}`;
+    }
+    if (phase === 'running') {
+      if (settings.hideWhileSolving) return 'Đang giải...';
+      return formatTime(elapsedMs, settings.precision);
+    }
+    if (phase === 'holding') {
+      if (holdingFromInspection) {
+        return inspectionPenalty === 'DNF' ? 'DNF' : inspectionPenalty === '+2' ? '+2' : `${Math.max(1, inspectionLeftSec)}`;
+      }
+      return formatTime(0, settings.precision);
+    }
+    if (lastSolve) {
+      return formatTime(getEffectiveTime(lastSolve), settings.precision);
+    }
+    return formatTime(0, settings.precision);
+  };
+
+  const scrambleSizeClass =
+    settings.scrambleFontSize === 'sm'
+      ? 'text-sm sm:text-base'
+      : settings.scrambleFontSize === 'lg'
+      ? 'text-lg sm:text-2xl'
+      : 'text-base sm:text-xl';
+
+  return (
+    <div className="flex flex-col items-center justify-between gap-4 w-full">
+      {/* Scramble Card (Fades in Zen Mode) */}
+      <div
+        className={`w-full rounded-2xl border backdrop-blur-md p-4 transition-all duration-300 ${
+          t.card
+        } ${isZen ? 'opacity-0 pointer-events-none -translate-y-2' : 'opacity-100'}`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${t.badgeSage}`}>
+              {puzzle}
+            </span>
+            <button
+              onClick={onToggleInspection}
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                settings.inspectionEnabled ? t.badgeSunset : t.pill
+              }`}
+              title="Bật/tắt Quan sát WCA 15s"
+            >
+              <TimerIcon className="w-3 h-3" />
+              Quan sát 15s: {settings.inspectionEnabled ? 'BẬT' : 'TẮT'}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onPrevScramble}
+              disabled={!canGoPrevScramble}
+              className={`p-1.5 rounded-xl border text-xs transition cursor-pointer disabled:opacity-35 ${t.pill}`}
+              title="Scramble trước (Alt+P)"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onNextScramble}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${t.pill}`}
+              title="Scramble mới (Alt+N)"
+            >
+              Mới
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(scramble);
+                setCopiedScramble(true);
+                setTimeout(() => setCopiedScramble(false), 1500);
+              }}
+              className={`p-1.5 rounded-xl border text-xs transition cursor-pointer ${t.pill}`}
+              title="Sao chép scramble"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => {
+                setCustomScrambleInput(scramble);
+                setEditingScramble((v) => !v);
+              }}
+              className={`p-1.5 rounded-xl border text-xs transition cursor-pointer ${t.pill}`}
+              title="Nhập scramble thủ công"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={onToggleLockScramble}
+              className={`p-1.5 rounded-xl border text-xs transition cursor-pointer ${
+                isScrambleLocked ? 'bg-[#E09F7D] text-white border-[#E09F7D]' : t.pill
+              }`}
+              title={isScrambleLocked ? 'Đang khóa scramble' : 'Khóa scramble hiện tại'}
+            >
+              {isScrambleLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
+
+        {editingScramble ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (customScrambleInput.trim()) {
+                onSetCustomScramble(customScrambleInput.trim());
+                setEditingScramble(false);
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={customScrambleInput}
+              onChange={(e) => setCustomScrambleInput(e.target.value)}
+              className={`flex-1 px-3 py-2 rounded-xl border font-timer text-sm outline-none ${t.input}`}
+              placeholder="Nhập công thức tráo (vd: R U R' U')..."
+              autoFocus
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#6E8F6A] text-white text-xs font-bold cursor-pointer"
+            >
+              Áp dụng
+            </button>
+          </form>
+        ) : (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <p
+              className={`font-timer font-medium text-center md:text-left leading-relaxed tracking-wide flex-1 ${scrambleSizeClass} ${t.textPrimary}`}
+            >
+              {scramble}
+            </p>
+            {copiedScramble && (
+              <span className="text-xs font-semibold text-[#6E8F6A]">Đã chép!</span>
+            )}
+            {settings.showScramblePreview && (
+              <div className="shrink-0 flex flex-col items-center">
+                <ScramblePreview puzzle={puzzle} scramble={scramble} theme={settings.theme} compact />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Main Zen Timer Pad */}
+      <div
+        onPointerDown={handlePadPointerDown}
+        onPointerUp={handlePadPointerUp}
+        onPointerCancel={handlePadPointerUp}
+        className="w-full flex-1 min-h-[250px] sm:min-h-[310px] flex flex-col items-center justify-center select-none touch-none cursor-pointer relative rounded-3xl py-6"
+      >
+        {/* PB Celebration Badge */}
+        {pbBanner && !isZen && (
+          <div className="mb-3 flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#6E8F6A] text-white text-xs font-bold shadow-lg animate-bounce">
+            <Sparkles className="w-4 h-4 text-[#F4D35E]" />
+            Kỷ lục cá nhân mới (New PB)!
+          </div>
+        )}
+
+        {settings.inputMode === 'typing' && !isZen ? (
+          <form
+            onSubmit={handleTypingSubmit}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex flex-col items-center gap-3"
+          >
+            <input
+              type="text"
+              value={typedInput}
+              onChange={(e) => setTypedInput(e.target.value)}
+              placeholder="12.34 hoặc 1234"
+              className={`font-timer text-4xl sm:text-5xl font-bold text-center w-64 sm:w-80 px-4 py-3 rounded-2xl border outline-none ${t.input}`}
+            />
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-[#6E8F6A] text-white text-sm font-bold hover:bg-[#5E7E5A] transition cursor-pointer"
+            >
+              Ghi nhận thời gian (Enter)
+            </button>
+          </form>
+        ) : (
+          <>
+            <div
+              className={`font-timer font-bold tracking-tight transition-colors duration-150 ${
+                settings.hideWhileSolving && phase === 'running'
+                  ? 'text-4xl sm:text-5xl'
+                  : 'text-6xl sm:text-8xl md:text-[7.5rem]'
+              } ${getTimerColorClass()}`}
+            >
+              {renderMainDisplay()}
+              {phase === 'idle' && lastSolve?.penalty === '+2' && (
+                <span className="text-3xl sm:text-4xl text-[#E09F7D] ml-1.5">+</span>
+              )}
+            </div>
+
+            {/* Hold indicator bar */}
+            {phase === 'holding' && settings.holdDelayMs > 0 && (
+              <div className="mt-4 flex items-center gap-2">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full transition-colors ${
+                    holdStage === 'brown'
+                      ? 'bg-[#A67B5B]'
+                      : holdStage === 'gold'
+                      ? 'bg-[#E9C46A]'
+                      : 'bg-[#5FA777] scale-125'
+                  }`}
+                />
+                <span className={`text-xs font-semibold ${t.textMuted}`}>
+                  {holdStage === 'green' ? 'Thả tay để bắt đầu!' : 'Đang giữ...'}
+                </span>
+              </div>
+            )}
+
+            {/* Multi-phase indicator */}
+            {phase === 'running' && settings.phasesCount > 1 && (
+              <div className={`mt-3 text-xs font-timer ${t.textMuted}`}>
+                Giai đoạn {currentPhases.length + 1} / {settings.phasesCount}
+              </div>
+            )}
+
+            {phase === 'arming_inspection' && (
+              <div className={`mt-3 text-xs font-semibold ${t.textMuted}`}>
+                Thả tay để bắt đầu đếm ngược Quan sát 15s • Esc để hủy
+              </div>
+            )}
+
+            {/* Gentle prompt when idle */}
+            {phase === 'idle' && (
+              <div className={`mt-3 flex items-center gap-2 text-xs sm:text-sm ${t.textMuted}`}>
+                {settings.hideWhileSolving ? (
+                  <EyeOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5 opacity-60" />
+                )}
+                <span>
+                  {settings.inspectionEnabled
+                    ? 'Lần 1: Nhấn hoặc giữ Space / chạm để Quan sát 15s (lần giữ tiếp theo mới chạy timer)'
+                    : 'Nhấn giữ Space hoặc chạm giữ màn hình để bắt đầu'}
+                </span>
+              </div>
+            )}
+
+            {phase === 'inspecting' && (
+              <div className={`mt-3 text-xs font-medium ${t.textMuted}`}>
+                Lần 2: Nhấn giữ Space / chạm giữ để sẵn sàng bắt đầu timer • Esc để hủy
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Bottom Quick Action & Live BPA Strip (Fades in Zen Mode) */}
+      <div
+        className={`w-full flex flex-wrap items-center justify-between gap-3 transition-all duration-300 ${
+          isZen ? 'opacity-0 pointer-events-none translate-y-2' : 'opacity-100'
+        }`}
+      >
+        {/* Quick penalty for last solve */}
+        <div className="flex items-center gap-1.5">
+          {lastSolve ? (
+            <>
+              <span className={`text-xs mr-1 ${t.textMuted}`}>Lần cuối:</span>
+              {(['OK', '+2', 'DNF'] as Penalty[]).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => onUpdateLastPenalty(p)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    lastSolve.penalty === p
+                      ? p === 'OK'
+                        ? 'bg-[#6E8F6A] text-white border-[#6E8F6A]'
+                        : p === '+2'
+                        ? 'bg-[#E09F7D] text-white border-[#E09F7D]'
+                        : 'bg-[#D95F59] text-white border-[#D95F59]'
+                      : t.pill
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                onClick={onDeleteLastSolve}
+                className={`p-1.5 rounded-xl border text-[#D95F59] transition cursor-pointer ${t.pill}`}
+                title="Xóa lần giải vừa rồi (Alt+Z)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <span className={`text-xs ${t.textMuted}`}>Chưa có lần giải nào trong phiên này</span>
+          )}
+        </div>
+
+        {/* Live BPA / WPA Mini Pill */}
+        {summary.bpaWpa.ao5.bpa !== null && (
+          <div className={`flex items-center gap-3 px-3.5 py-1.5 rounded-2xl border text-xs ${t.card}`}>
+            <div>
+              <span className={t.textMuted}>BPA Ao5: </span>
+              <span className="font-timer font-bold text-[#6E8F6A]">
+                {formatTime(summary.bpaWpa.ao5.bpa, settings.precision)}
+              </span>
+            </div>
+            <div>
+              <span className={t.textMuted}>WPA: </span>
+              <span className="font-timer font-bold text-[#E09F7D]">
+                {formatTime(summary.bpaWpa.ao5.wpa, settings.precision)}
+              </span>
+            </div>
+            {summary.bpaWpa.ao5.targetToBeatPb !== null && (
+              <div className="hidden sm:block">
+                <span className={t.textMuted}>Cần </span>
+                <span className="font-timer font-bold text-[#8FB6C4]">
+                  {Number.isFinite(summary.bpaWpa.ao5.targetToBeatPb)
+                    ? `<${formatTime(summary.bpaWpa.ao5.targetToBeatPb, settings.precision)}`
+                    : 'không DNF'}
+                </span>
+                <span className={t.textMuted}> để phá PB Ao5</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
