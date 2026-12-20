@@ -325,7 +325,7 @@ export function App() {
         }`}
       >
         <div
-          className={`rounded-2xl border backdrop-blur-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${t.card}`}
+          className={`rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${t.card}`}
         >
           {/* Brand */}
           <div className="flex items-center gap-2.5">

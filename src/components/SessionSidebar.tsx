@@ -80,7 +80,7 @@ export const SessionSidebar: React.FC<Props> = ({
   };
 
   return (
-    <aside className={`rounded-2xl border backdrop-blur-md p-4 flex flex-col gap-3 h-full ${t.card}`}>
+    <aside className={`rounded-2xl border p-4 flex flex-col gap-3 h-full ${t.card}`}>
       {/* Session Selector Header */}
       <div className="flex items-center justify-between gap-2">
         <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>

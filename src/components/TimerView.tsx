@@ -66,7 +66,6 @@ export const TimerView: React.FC<Props> = ({
 
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [holdStage, setHoldStage] = useState<HoldColorStage>('brown');
-  const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [inspectionLeftSec, setInspectionLeftSec] = useState<number>(15);
   const [inspectionPenalty, setInspectionPenalty] = useState<Penalty>('OK');
   const [holdingFromInspection, setHoldingFromInspection] = useState<boolean>(false);
@@ -81,8 +80,10 @@ export const TimerView: React.FC<Props> = ({
   // Typing mode state
   const [typedInput, setTypedInput] = useState('');
 
-  // Refs for accurate high-res timing
+  // Refs for accurate high-res timing without per-frame React re-renders
   const phaseRef = useRef<TimerPhase>('idle');
+  const timerTextRef = useRef<HTMLSpanElement>(null);
+  const lastInspectionSecRef = useRef<number>(15);
   const holdReadyRef = useRef<boolean>(false);
   const holdTimerIdsRef = useRef<number[]>([]);
   const startPerfRef = useRef<number>(0);
@@ -121,8 +122,11 @@ export const TimerView: React.FC<Props> = ({
 
     const tick = () => {
       const elapsedSec = (performance.now() - inspectionStartPerfRef.current) / 1000;
-      const rem = 15 - elapsedSec;
-      setInspectionLeftSec(Math.ceil(rem));
+      const nextSec = Math.ceil(15 - elapsedSec);
+      if (nextSec !== lastInspectionSecRef.current) {
+        lastInspectionSecRef.current = nextSec;
+        setInspectionLeftSec(nextSec);
+      }
 
       if (elapsedSec >= 8 && !inspectionAlertsRef.current.a8) {
         inspectionAlertsRef.current.a8 = true;
@@ -136,10 +140,10 @@ export const TimerView: React.FC<Props> = ({
         if (!inspectionAlertsRef.current.a15) {
           inspectionAlertsRef.current.a15 = true;
           if (settings.inspectionAudio) playInspectionAlert('over');
+          inspectionPenaltyRef.current = '+2';
+          setInspectionPenalty('+2');
         }
-        inspectionPenaltyRef.current = '+2';
-        setInspectionPenalty('+2');
-      } else if (elapsedSec >= 17) {
+      } else if (elapsedSec >= 17 && inspectionPenaltyRef.current !== 'DNF') {
         inspectionPenaltyRef.current = 'DNF';
         setInspectionPenalty('DNF');
       }
@@ -153,7 +157,7 @@ export const TimerView: React.FC<Props> = ({
     return () => cancelAnimationFrame(rafRef.current);
   }, [phase, holdingFromInspection, settings.inspectionAudio]);
 
-  // Solve running loop
+  // Solve running loop (direct DOM text update to avoid 60fps React re-renders on CPU)
   const startSolveLoop = useCallback(() => {
     startPerfRef.current = performance.now();
     lastPhaseMarkRef.current = startPerfRef.current;
@@ -163,11 +167,16 @@ export const TimerView: React.FC<Props> = ({
     const tick = () => {
       if (phaseRef.current !== 'running') return;
       const now = performance.now();
-      setElapsedMs(now - startPerfRef.current);
+      if (!settings.hideWhileSolving && timerTextRef.current) {
+        timerTextRef.current.textContent = formatTime(
+          now - startPerfRef.current,
+          settings.precision
+        );
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-  }, []);
+  }, [settings.hideWhileSolving, settings.precision]);
 
   const stopSolve = useCallback(() => {
     const now = performance.now();
@@ -190,7 +199,6 @@ export const TimerView: React.FC<Props> = ({
     }
 
     cancelAnimationFrame(rafRef.current);
-    setElapsedMs(totalMs);
     setPhaseSync('idle');
     justStoppedRef.current = true;
 
@@ -213,6 +221,7 @@ export const TimerView: React.FC<Props> = ({
     inspectionStartPerfRef.current = performance.now();
     inspectionAlertsRef.current = { a8: false, a12: false, a15: false };
     inspectionPenaltyRef.current = 'OK';
+    lastInspectionSecRef.current = 15;
     setInspectionPenalty('OK');
     setInspectionLeftSec(15);
     setPhaseSync('inspecting');
@@ -435,7 +444,7 @@ export const TimerView: React.FC<Props> = ({
     }
     if (phase === 'running') {
       if (settings.hideWhileSolving) return 'Đang giải...';
-      return formatTime(elapsedMs, settings.precision);
+      return formatTime(0, settings.precision);
     }
     if (phase === 'holding') {
       if (holdingFromInspection) {
@@ -460,7 +469,7 @@ export const TimerView: React.FC<Props> = ({
     <div className="flex flex-col items-center justify-between gap-4 w-full">
       {/* Scramble Card (Fades in Zen Mode) */}
       <div
-        className={`w-full rounded-2xl border backdrop-blur-md p-4 transition-all duration-300 ${
+        className={`w-full rounded-2xl border p-4 transition-all duration-300 ${
           t.card
         } ${isZen ? 'opacity-0 pointer-events-none -translate-y-2' : 'opacity-100'}`}
       >
@@ -620,7 +629,7 @@ export const TimerView: React.FC<Props> = ({
                   : 'text-6xl sm:text-8xl md:text-[7.5rem]'
               } ${getTimerColorClass()}`}
             >
-              {renderMainDisplay()}
+              <span ref={timerTextRef}>{renderMainDisplay()}</span>
               {phase === 'idle' && lastSolve?.penalty === '+2' && (
                 <span className="text-3xl sm:text-4xl text-[#E09F7D] ml-1.5">+</span>
               )}

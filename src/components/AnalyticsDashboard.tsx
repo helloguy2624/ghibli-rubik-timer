@@ -72,7 +72,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
   return (
     <div className="space-y-5">
       {/* Notebook Header */}
-      <div className={`rounded-2xl border backdrop-blur-md p-5 flex flex-wrap items-center justify-between gap-4 ${t.card}`}>
+      <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${t.card}`}>
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#6E8F6A]/20 border border-[#6E8F6A]/35 flex items-center justify-center text-[#6E8F6A]">
             <BookOpen className="w-5 h-5" />
@@ -99,7 +99,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
       {/* Insight Engine Row (3 Expert Cards) */}
       <div className="grid md:grid-cols-3 gap-4">
         {/* 1. Progress Percentage */}
-        <div className={`rounded-2xl border backdrop-blur-md p-4 space-y-2.5 ${t.card}`}>
+        <div className={`rounded-2xl border p-4 space-y-2.5 ${t.card}`}>
           <div className="flex items-center justify-between">
             <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>
               Tiến bộ so với trước
@@ -140,7 +140,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
         </div>
 
         {/* 2. Consistency Score */}
-        <div className={`rounded-2xl border backdrop-blur-md p-4 space-y-2.5 ${t.card}`}>
+        <div className={`rounded-2xl border p-4 space-y-2.5 ${t.card}`}>
           <div className="flex items-center justify-between">
             <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>
               Điểm Ổn Định (Consistency)
@@ -168,7 +168,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
         </div>
 
         {/* 3. Next Sub-X Milestone Prediction */}
-        <div className={`rounded-2xl border backdrop-blur-md p-4 space-y-2.5 ${t.card}`}>
+        <div className={`rounded-2xl border p-4 space-y-2.5 ${t.card}`}>
           <div className="flex items-center justify-between">
             <span className={`text-xs font-bold uppercase tracking-wider ${t.textMuted}`}>
               Dự đoán Mốc Tiếp Theo
@@ -203,7 +203,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
       {/* WCA Metrics Table & BPA/WPA Card */}
       <div className="grid lg:grid-cols-3 gap-4">
         {/* Core WCA stats */}
-        <div className={`lg:col-span-2 rounded-2xl border backdrop-blur-md p-4 space-y-3 ${t.card}`}>
+        <div className={`lg:col-span-2 rounded-2xl border p-4 space-y-3 ${t.card}`}>
           <div className="flex items-center justify-between">
             <h3 className={`font-display text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
               <Award className="w-4 h-4 text-[#6E8F6A]" />
@@ -255,7 +255,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
         </div>
 
         {/* BPA & WPA */}
-        <div className={`rounded-2xl border backdrop-blur-md p-4 space-y-3 ${t.card}`}>
+        <div className={`rounded-2xl border p-4 space-y-3 ${t.card}`}>
           <h3 className={`font-display text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
             <Target className="w-4 h-4 text-[#E09F7D]" />
             Mục tiêu Phá Kỷ lục (BPA / WPA)
@@ -308,7 +308,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
       {/* Charts Row */}
       <div className="grid lg:grid-cols-5 gap-4">
         {/* Line Chart */}
-        <div className={`lg:col-span-3 rounded-2xl border backdrop-blur-md p-4 space-y-3 ${t.card}`}>
+        <div className={`lg:col-span-3 rounded-2xl border p-4 space-y-3 ${t.card}`}>
           <div className="flex items-center justify-between">
             <h3 className={`font-display text-sm font-bold ${t.textPrimary}`}>
               Biểu đồ Tiến độ Thời gian & Xu hướng Ao5 / Ao12
@@ -379,7 +379,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
         </div>
 
         {/* Histogram */}
-        <div className={`lg:col-span-2 rounded-2xl border backdrop-blur-md p-4 space-y-3 ${t.card}`}>
+        <div className={`lg:col-span-2 rounded-2xl border p-4 space-y-3 ${t.card}`}>
           <div className="flex items-center justify-between">
             <h3 className={`font-display text-sm font-bold ${t.textPrimary}`}>
               Phân phối Tần suất (Histogram)
@@ -433,7 +433,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
       </div>
 
       {/* Outlier Detection Card */}
-      <div className={`rounded-2xl border backdrop-blur-md p-4 space-y-3 ${t.card}`}>
+      <div className={`rounded-2xl border p-4 space-y-3 ${t.card}`}>
         <div className="flex items-center justify-between">
           <h3 className={`font-display text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
             <Sparkles className="w-4 h-4 text-[#E9C46A]" />

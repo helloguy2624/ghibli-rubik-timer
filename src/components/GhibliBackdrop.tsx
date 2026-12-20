@@ -16,19 +16,22 @@ const LEAVES = [
 ];
 
 const FIREFLIES = [
-  { left: '12%', top: '22%', delay: '0s', duration: '7s', size: 5 },
-  { left: '28%', top: '68%', delay: '1.8s', duration: '9s', size: 4 },
-  { left: '46%', top: '34%', delay: '3.2s', duration: '8s', size: 6 },
-  { left: '66%', top: '76%', delay: '0.9s', duration: '10s', size: 4 },
-  { left: '82%', top: '28%', delay: '2.5s', duration: '7.5s', size: 5 },
-  { left: '91%', top: '58%', delay: '4.1s', duration: '8.5s', size: 4 },
+  { left: '12%', top: '22%', delay: '0s', duration: '7s', size: 14 },
+  { left: '28%', top: '68%', delay: '1.8s', duration: '9s', size: 12 },
+  { left: '46%', top: '34%', delay: '3.2s', duration: '8s', size: 16 },
+  { left: '66%', top: '76%', delay: '0.9s', duration: '10s', size: 12 },
+  { left: '82%', top: '28%', delay: '2.5s', duration: '7.5s', size: 14 },
+  { left: '91%', top: '58%', delay: '4.1s', duration: '8.5s', size: 12 },
 ];
 
 export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles }) => {
   const isNight = theme === 'night';
 
   return (
-    <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none transition-colors duration-700">
+    <div
+      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none transition-colors duration-700"
+      style={{ contain: 'strict' }}
+    >
       {/* Base watercolor sky & meadow wash */}
       {isNight ? (
         <div
@@ -48,25 +51,25 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
         />
       )}
 
-      {/* Subtle distant Ghibli watercolor clouds */}
+      {/* Soft watercolor cloud washes without expensive CPU blur-3xl filter */}
       <div
-        className={`absolute -top-12 -left-16 w-[460px] h-[200px] rounded-full blur-3xl animate-cloud-slow transition-opacity duration-700 ${
-          isZen ? 'opacity-20' : 'opacity-60'
+        className={`absolute -top-12 -left-16 w-[520px] h-[240px] rounded-full animate-cloud-slow transition-opacity duration-700 ${
+          isZen ? 'opacity-20' : 'opacity-65'
         }`}
         style={{
           background: isNight
-            ? 'radial-gradient(circle, rgba(143,182,196,0.08), transparent 70%)'
-            : 'radial-gradient(circle, rgba(255,255,255,0.85), transparent 70%)',
+            ? 'radial-gradient(ellipse at center, rgba(143,182,196,0.10) 0%, rgba(143,182,196,0.03) 45%, transparent 72%)'
+            : 'radial-gradient(ellipse at center, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.28) 45%, transparent 72%)',
         }}
       />
       <div
-        className={`absolute top-16 right-0 w-[420px] h-[180px] rounded-full blur-3xl animate-cloud-slower transition-opacity duration-700 ${
-          isZen ? 'opacity-20' : 'opacity-50'
+        className={`absolute top-12 right-0 w-[480px] h-[220px] rounded-full animate-cloud-slower transition-opacity duration-700 ${
+          isZen ? 'opacity-20' : 'opacity-55'
         }`}
         style={{
           background: isNight
-            ? 'radial-gradient(circle, rgba(233,196,106,0.06), transparent 70%)'
-            : 'radial-gradient(circle, rgba(255,248,236,0.9), transparent 70%)',
+            ? 'radial-gradient(ellipse at center, rgba(233,196,106,0.08) 0%, rgba(233,196,106,0.02) 45%, transparent 72%)'
+            : 'radial-gradient(ellipse at center, rgba(255,248,236,0.82) 0%, rgba(255,248,236,0.3) 45%, transparent 72%)',
         }}
       />
 
@@ -107,8 +110,8 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
                 top: ff.top,
                 width: ff.size,
                 height: ff.size,
-                backgroundColor: '#E9C46A',
-                boxShadow: '0 0 12px 3px rgba(233, 196, 106, 0.55)',
+                background:
+                  'radial-gradient(circle, rgba(233,196,106,0.95) 0%, rgba(233,196,106,0.38) 40%, transparent 75%)',
                 animationDelay: ff.delay,
                 animationDuration: ff.duration,
               }}
