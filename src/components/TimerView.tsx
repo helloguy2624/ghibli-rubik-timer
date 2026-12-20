@@ -469,9 +469,9 @@ export const TimerView: React.FC<Props> = ({
     <div className="flex flex-col items-center justify-between gap-4 w-full">
       {/* Scramble Card (Fades in Zen Mode) */}
       <div
-        className={`w-full rounded-2xl border p-4 transition-all duration-300 ${
+        className={`w-full rounded-2xl border p-4 transition-opacity duration-150 ${
           t.card
-        } ${isZen ? 'opacity-0 pointer-events-none -translate-y-2' : 'opacity-100'}`}
+        } ${isZen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
@@ -623,7 +623,8 @@ export const TimerView: React.FC<Props> = ({
         ) : (
           <>
             <div
-              className={`font-timer font-bold tracking-tight transition-colors duration-150 ${
+              style={{ contain: 'layout style' }}
+              className={`font-timer font-bold tracking-tight ${
                 settings.hideWhileSolving && phase === 'running'
                   ? 'text-4xl sm:text-5xl'
                   : 'text-6xl sm:text-8xl md:text-[7.5rem]'
@@ -693,8 +694,8 @@ export const TimerView: React.FC<Props> = ({
 
       {/* Bottom Quick Action & Live BPA Strip (Fades in Zen Mode) */}
       <div
-        className={`w-full flex flex-wrap items-center justify-between gap-3 transition-all duration-300 ${
-          isZen ? 'opacity-0 pointer-events-none translate-y-2' : 'opacity-100'
+        className={`w-full flex flex-wrap items-center justify-between gap-3 transition-opacity duration-150 ${
+          isZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
         {/* Quick penalty for last solve */}

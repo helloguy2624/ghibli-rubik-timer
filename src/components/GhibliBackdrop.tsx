@@ -29,13 +29,13 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
 
   return (
     <div
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none transition-colors duration-700"
+      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none"
       style={{ contain: 'strict' }}
     >
       {/* Base watercolor sky & meadow wash */}
       {isNight ? (
         <div
-          className="absolute inset-0 transition-opacity duration-700"
+          className="absolute inset-0"
           style={{
             background:
               'radial-gradient(circle at 20% 18%, rgba(143, 182, 196, 0.14), transparent 45%), radial-gradient(circle at 82% 78%, rgba(110, 143, 106, 0.13), transparent 50%), linear-gradient(180deg, #1A222D 0%, #1E2631 55%, #232D3A 100%)',
@@ -43,7 +43,7 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
         />
       ) : (
         <div
-          className="absolute inset-0 transition-opacity duration-700"
+          className="absolute inset-0"
           style={{
             background:
               'radial-gradient(circle at 15% 15%, rgba(143, 182, 196, 0.25), transparent 45%), radial-gradient(circle at 85% 20%, rgba(224, 159, 125, 0.18), transparent 45%), radial-gradient(circle at 50% 92%, rgba(110, 143, 106, 0.16), transparent 55%), linear-gradient(180deg, #F6F1E7 0%, #F3ECE0 100%)',
@@ -51,11 +51,11 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
         />
       )}
 
-      {/* Soft watercolor cloud washes without expensive CPU blur-3xl filter */}
+      {/* Soft watercolor cloud washes (static unless showParticles is enabled so CPU stays at 0% idle) */}
       <div
-        className={`absolute -top-12 -left-16 w-[520px] h-[240px] rounded-full animate-cloud-slow transition-opacity duration-700 ${
-          isZen ? 'opacity-20' : 'opacity-65'
-        }`}
+        className={`absolute -top-12 -left-16 w-[520px] h-[240px] rounded-full ${
+          showParticles ? 'animate-cloud-slow' : ''
+        } ${isZen ? 'opacity-20' : 'opacity-65'}`}
         style={{
           background: isNight
             ? 'radial-gradient(ellipse at center, rgba(143,182,196,0.10) 0%, rgba(143,182,196,0.03) 45%, transparent 72%)'
@@ -63,9 +63,9 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
         }}
       />
       <div
-        className={`absolute top-12 right-0 w-[480px] h-[220px] rounded-full animate-cloud-slower transition-opacity duration-700 ${
-          isZen ? 'opacity-20' : 'opacity-55'
-        }`}
+        className={`absolute top-12 right-0 w-[480px] h-[220px] rounded-full ${
+          showParticles ? 'animate-cloud-slower' : ''
+        } ${isZen ? 'opacity-20' : 'opacity-55'}`}
         style={{
           background: isNight
             ? 'radial-gradient(ellipse at center, rgba(233,196,106,0.08) 0%, rgba(233,196,106,0.02) 45%, transparent 72%)'
@@ -73,7 +73,7 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
         }}
       />
 
-      {/* Minimalist floating particles (hidden in Zen mode so user isn't distracted) */}
+      {/* Minimalist floating particles (only when explicitly enabled & not in Zen mode) */}
       {showParticles && !isZen && !isNight && (
         <div className="absolute inset-0">
           {LEAVES.map((leaf, i) => (
@@ -124,7 +124,7 @@ export const GhibliBackdrop: React.FC<Props> = ({ theme, isZen, showParticles })
       <svg
         viewBox="0 0 1440 120"
         preserveAspectRatio="none"
-        className={`absolute bottom-0 left-0 w-full h-16 sm:h-24 transition-opacity duration-700 ${
+        className={`absolute bottom-0 left-0 w-full h-16 sm:h-24 ${
           isZen ? 'opacity-20' : 'opacity-45'
         }`}
       >

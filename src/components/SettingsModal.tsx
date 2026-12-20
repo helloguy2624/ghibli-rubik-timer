@@ -125,7 +125,7 @@ export const SettingsModal: React.FC<Props> = ({
                 onChange={(e) => onUpdateSettings({ floatingParticles: e.target.checked })}
                 className="accent-[#6E8F6A]"
               />
-              Lá bay / Đom đóm nhẹ
+              Mây trôi & Lá bay động (tắt để siêu mượt)
             </label>
             <label className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer ${t.pill}`}>
               <input

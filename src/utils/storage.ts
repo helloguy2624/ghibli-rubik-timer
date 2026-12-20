@@ -4,7 +4,8 @@ import { generateScramble } from './scrambleGenerator';
 const STORAGE_KEYS = {
   SESSIONS: 'komorebi_cube_sessions_v1',
   ACTIVE_SESSION_ID: 'komorebi_cube_active_session_v1',
-  SETTINGS: 'komorebi_cube_settings_v1',
+  SETTINGS: 'komorebi_cube_settings_v2',
+  SETTINGS_LEGACY: 'komorebi_cube_settings_v1',
 };
 
 export const DEFAULT_SETTINGS: TimerSettings = {
@@ -19,7 +20,7 @@ export const DEFAULT_SETTINGS: TimerSettings = {
   soundEffects: true,
   scrambleFontSize: 'md',
   showScramblePreview: true,
-  floatingParticles: true,
+  floatingParticles: false,
 };
 
 export function createMockSessions(): Session[] {
@@ -136,6 +137,16 @@ export function loadSettings(): TimerSettings {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (raw) {
       return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<TimerSettings>) };
+    }
+    const legacy = localStorage.getItem(STORAGE_KEYS.SETTINGS_LEGACY);
+    if (legacy) {
+      const migrated: TimerSettings = {
+        ...DEFAULT_SETTINGS,
+        ...(JSON.parse(legacy) as Partial<TimerSettings>),
+        floatingParticles: false,
+      };
+      saveSettings(migrated);
+      return migrated;
     }
   } catch {
     // ignore

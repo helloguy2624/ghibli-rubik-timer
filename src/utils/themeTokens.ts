@@ -7,8 +7,8 @@ export function getThemeClasses(theme: TimerTheme) {
     textPrimary: isNight ? 'text-[#EAE3D5]' : 'text-[#4A3F35]',
     textMuted: isNight ? 'text-[#A8B4C2]' : 'text-[#7A6C5D]',
     card: isNight
-      ? 'bg-[#26303D]/92 border-[#3A4858] shadow-[0_6px_22px_rgba(0,0,0,0.24)]'
-      : 'bg-[#FAF6EE]/92 border-[#E2D8C5] shadow-[0_6px_20px_rgba(74,63,53,0.06)]',
+      ? 'bg-[#26303D] border-[#3A4858] shadow-sm'
+      : 'bg-[#FAF6EE] border-[#E2D8C5] shadow-sm',
     cardSolid: isNight
       ? 'bg-[#232C38] border-[#3A4858] shadow-xl'
       : 'bg-[#FFFDF8] border-[#E2D8C5] shadow-xl',

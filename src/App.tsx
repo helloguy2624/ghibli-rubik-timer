@@ -311,7 +311,7 @@ export function App() {
   );
 
   return (
-    <div className={`min-h-screen flex flex-col relative transition-colors duration-500 ${t.textPrimary}`}>
+    <div className={`min-h-screen flex flex-col relative ${t.textPrimary}`}>
       <GhibliBackdrop
         theme={settings.theme}
         isZen={isZen}
@@ -320,8 +320,8 @@ export function App() {
 
       {/* Top Navigation Bar (smoothly fades out in Zen Mode) */}
       <header
-        className={`w-full max-w-7xl mx-auto px-4 pt-4 pb-2 transition-all duration-300 ${
-          isZen ? 'opacity-0 pointer-events-none -translate-y-3' : 'opacity-100'
+        className={`w-full max-w-7xl mx-auto px-4 pt-4 pb-2 transition-opacity duration-150 ${
+          isZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
         <div
@@ -420,8 +420,8 @@ export function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-stretch">
             {/* Left Sidebar (fades in Zen Mode) */}
             <div
-              className={`lg:col-span-4 xl:col-span-3 order-2 lg:order-1 transition-all duration-300 ${
-                isZen ? 'opacity-0 pointer-events-none -translate-x-3' : 'opacity-100'
+              className={`lg:col-span-4 xl:col-span-3 order-2 lg:order-1 transition-opacity duration-150 ${
+                isZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
               <SessionSidebar

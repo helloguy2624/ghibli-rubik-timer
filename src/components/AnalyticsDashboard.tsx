@@ -351,6 +351,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     strokeWidth={1.8}
                     dot={{ r: 2.5, fill: '#8FB6C4' }}
                     connectNulls={false}
+                    isAnimationActive={false}
                   />
                   <Line
                     type="monotone"
@@ -359,6 +360,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     stroke="#6E8F6A"
                     strokeWidth={2.5}
                     dot={false}
+                    isAnimationActive={false}
                   />
                   <Line
                     type="monotone"
@@ -367,6 +369,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     stroke="#E09F7D"
                     strokeWidth={2.5}
                     dot={false}
+                    isAnimationActive={false}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -412,7 +415,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     }}
                     formatter={(val) => [`${val} lần`, 'Số lượng']}
                   />
-                  <Bar dataKey="count" radius={[8, 8, 2, 2]}>
+                  <Bar dataKey="count" radius={[8, 8, 2, 2]} isAnimationActive={false}>
                     {histogramData.map((entry, idx) => (
                       <Cell
                         key={entry.label}
