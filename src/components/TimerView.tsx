@@ -71,6 +71,7 @@ export const TimerView: React.FC<Props> = ({
   const [holdingFromInspection, setHoldingFromInspection] = useState<boolean>(false);
   const [currentPhases, setCurrentPhases] = useState<number[]>([]);
   const [pbBanner, setPbBanner] = useState<boolean>(false);
+  const [isCooldown, setIsCooldown] = useState<boolean>(false);
 
   // Scramble edit / copy state
   const [editingScramble, setEditingScramble] = useState(false);
@@ -97,6 +98,8 @@ export const TimerView: React.FC<Props> = ({
   const inspectionPenaltyRef = useRef<Penalty>('OK');
   const cameFromInspectionRef = useRef<boolean>(false);
   const justStoppedRef = useRef<boolean>(false);
+  const cooldownUntilRef = useRef<number>(0);
+  const cooldownTimerRef = useRef<number>(0);
   const phasesRef = useRef<number[]>([]);
   const lastPhaseMarkRef = useRef<number>(0);
 
@@ -159,9 +162,12 @@ export const TimerView: React.FC<Props> = ({
     return () => cancelAnimationFrame(inspRafId);
   }, [phase, holdingFromInspection, settings.inspectionAudio]);
 
-  // Cleanup solve loop on unmount
+  // Cleanup solve loop & cooldown on unmount
   useEffect(() => {
-    return () => cancelAnimationFrame(solveRafRef.current);
+    return () => {
+      cancelAnimationFrame(solveRafRef.current);
+      window.clearTimeout(cooldownTimerRef.current);
+    };
   }, []);
 
   // Solve running loop (direct DOM text update to avoid 60fps React re-renders on CPU)
@@ -209,6 +215,10 @@ export const TimerView: React.FC<Props> = ({
     cancelAnimationFrame(solveRafRef.current);
     setPhaseSync('idle');
     justStoppedRef.current = true;
+    cooldownUntilRef.current = performance.now() + 2000;
+    setIsCooldown(true);
+    window.clearTimeout(cooldownTimerRef.current);
+    cooldownTimerRef.current = window.setTimeout(() => setIsCooldown(false), 2000);
 
     const pen = inspectionPenaltyRef.current;
     const prevPb = summary.pb;
@@ -322,6 +332,7 @@ export const TimerView: React.FC<Props> = ({
           e.preventDefault();
           if (e.repeat || justStoppedRef.current) return;
           if (phaseRef.current === 'idle') {
+            if (performance.now() < cooldownUntilRef.current) return;
             if (settings.inspectionEnabled) {
               // Step 1 when inspection is enabled: tap OR hold always enters 15s inspection on release
               setPhaseSync('arming_inspection');
@@ -366,17 +377,17 @@ export const TimerView: React.FC<Props> = ({
     stopSolve,
   ]);
 
-  // Touch / Mouse handlers on the timer pad
+  // Touch-only handlers on the timer pad (mouse clicks ignored so desktop relies on Space)
   const handlePadPointerDown = (e: React.PointerEvent) => {
     if (settings.inputMode !== 'timer') return;
-    // Ignore right clicks
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse') return;
 
     if (phaseRef.current === 'running') {
       stopSolve();
       return;
     }
     if (phaseRef.current === 'idle') {
+      if (performance.now() < cooldownUntilRef.current) return;
       justStoppedRef.current = false;
       if (settings.inspectionEnabled) {
         setPhaseSync('arming_inspection');
@@ -389,8 +400,9 @@ export const TimerView: React.FC<Props> = ({
     }
   };
 
-  const handlePadPointerUp = () => {
+  const handlePadPointerUp = (e: React.PointerEvent) => {
     if (settings.inputMode !== 'timer') return;
+    if (e.pointerType === 'mouse') return;
     justStoppedRef.current = false;
     if (phaseRef.current === 'arming_inspection') {
       startInspection();
@@ -598,7 +610,7 @@ export const TimerView: React.FC<Props> = ({
         onPointerDown={handlePadPointerDown}
         onPointerUp={handlePadPointerUp}
         onPointerCancel={handlePadPointerUp}
-        className="w-full flex-1 min-h-[250px] sm:min-h-[310px] flex flex-col items-center justify-center select-none touch-none cursor-pointer relative rounded-3xl py-6"
+        className="w-full flex-1 min-h-[250px] sm:min-h-[310px] flex flex-col items-center justify-center select-none touch-none cursor-default relative rounded-3xl py-6"
       >
         {/* PB Celebration Badge */}
         {pbBanner && !isZen && (
@@ -684,9 +696,11 @@ export const TimerView: React.FC<Props> = ({
                   <Eye className="w-3.5 h-3.5 opacity-60" />
                 )}
                 <span>
-                  {settings.inspectionEnabled
-                    ? 'Lần 1: Nhấn hoặc giữ Space / chạm để Quan sát 15s (lần giữ tiếp theo mới chạy timer)'
-                    : 'Nhấn giữ Space hoặc chạm giữ màn hình để bắt đầu'}
+                  {isCooldown
+                    ? 'Đang chờ 2s sau lượt giải (tránh bấm nhầm)...'
+                    : settings.inspectionEnabled
+                    ? 'Lần 1: Nhấn/giữ Space (PC) hoặc chạm (ĐT) để Quan sát 15s'
+                    : 'Nhấn giữ Space (PC) hoặc chạm giữ màn hình (ĐT) để bắt đầu'}
                 </span>
               </div>
             )}
