@@ -264,6 +264,51 @@ export function App() {
     [activeSession.id]
   );
 
+  // Lock Tab key globally & auto-blur buttons/selects/checkboxes so Space always controls the timer
+  useEffect(() => {
+    const lockTabKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const blurNonTextControl = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return;
+      if (el.tagName === 'BUTTON' || el.tagName === 'A') {
+        el.blur();
+      } else if (el.tagName === 'INPUT') {
+        const type = (el as HTMLInputElement).type;
+        if (type === 'checkbox' || type === 'radio' || type === 'range' || type === 'button' || type === 'submit') {
+          el.blur();
+        }
+      }
+    };
+
+    const onClick = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest('button, a, input');
+      if (target) {
+        window.setTimeout(() => blurNonTextControl(target), 0);
+      }
+    };
+
+    const onChange = (e: Event) => {
+      const el = e.target;
+      if (el instanceof HTMLSelectElement) {
+        el.blur();
+      }
+    };
+
+    window.addEventListener('keydown', lockTabKey, { capture: true });
+    window.addEventListener('click', onClick);
+    window.addEventListener('change', onChange);
+    return () => {
+      window.removeEventListener('keydown', lockTabKey, { capture: true });
+      window.removeEventListener('click', onClick);
+      window.removeEventListener('change', onChange);
+    };
+  }, []);
+
   // Global Alt+ shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -294,12 +294,22 @@ export const TimerView: React.FC<Props> = ({
     }
   }, [setPhaseSync, startSolveLoop]);
 
-  // Keyboard bindings (Space for timer + Alt shortcuts)
+  // Keyboard bindings (Space for timer in capture phase so focused UI controls never hijack Space)
   useEffect(() => {
+    const isEditableTextTarget = (target: HTMLElement | null) => {
+      if (!target) return false;
+      if (target.tagName === 'TEXTAREA' || target.isContentEditable) return true;
+      if (target.tagName === 'INPUT') {
+        const type = (target as HTMLInputElement).type;
+        return type !== 'checkbox' && type !== 'radio' && type !== 'range' && type !== 'button' && type !== 'submit';
+      }
+      return false;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (onOpenModalCheck()) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (isEditableTextTarget(target)) {
         return;
       }
 
@@ -323,6 +333,7 @@ export const TimerView: React.FC<Props> = ({
         if (phaseRef.current === 'running') {
           if (!e.repeat) {
             e.preventDefault();
+            e.stopPropagation();
             stopSolve();
           }
           return;
@@ -330,6 +341,11 @@ export const TimerView: React.FC<Props> = ({
 
         if (e.code === 'Space') {
           e.preventDefault();
+          e.stopPropagation();
+          // Clear focus from any button/select/checkbox so Space never activates it
+          if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+            document.activeElement.blur();
+          }
           if (e.repeat || justStoppedRef.current) return;
           if (phaseRef.current === 'idle') {
             if (performance.now() < cooldownUntilRef.current) return;
@@ -348,23 +364,26 @@ export const TimerView: React.FC<Props> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
+      if (onOpenModalCheck()) return;
+      if (isEditableTextTarget(e.target as HTMLElement | null)) return;
+
+      if (e.code === 'Space' && settings.inputMode === 'timer') {
+        e.preventDefault();
+        e.stopPropagation();
         justStoppedRef.current = false;
         if (phaseRef.current === 'arming_inspection') {
-          e.preventDefault();
           startInspection();
         } else if (phaseRef.current === 'holding') {
-          e.preventDefault();
           releaseHold();
         }
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    window.addEventListener('keyup', onKeyUp, { capture: true });
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      window.removeEventListener('keyup', onKeyUp, { capture: true });
     };
   }, [
     beginHolding,
