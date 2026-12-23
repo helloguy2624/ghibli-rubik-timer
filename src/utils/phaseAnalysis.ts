@@ -47,23 +47,23 @@ export function getPhaseNames(count: number): string[] {
 }
 
 export function getTargetRatios(count: number): number[] {
-  if (count === 4) return [13, 50, 16, 21]; // Standard CFOP % benchmarks
-  if (count === 2) return [63, 37];
+  if (count === 4) return [12, 50, 16, 22]; // Standard CFOP % benchmarks
+  if (count === 2) return [62, 38];
   return Array.from({ length: count }, () => Math.round(100 / count));
 }
 
 function getStepTrainingAdvice(stepName: string): string {
   switch (stepName) {
     case 'Cross':
-      return 'Cross đang chiếm tỷ lệ cao hơn chuẩn (~13%). Hãy luyện lên kế hoạch toàn bộ 4 cạnh Cross (dưới 8 bước) trong 15s quan sát và tập giải Cross không nhìn.';
+      return 'Cross đang chiếm tỷ lệ cao hơn chuẩn (~12%). Hãy luyện lên kế hoạch toàn bộ 4 cạnh Cross (dưới 8 bước) trong 15s quan sát và tập giải Cross không nhìn.';
     case 'F2L':
     case 'Cross + F2L':
-      return 'F2L là phần chiếm nhiều thời gian nhất và đang vượt ngưỡng chuẩn. Hãy giảm nhẹ tốc độ xoay 10–15% để Look-ahead mượt, hạn chế dừng tìm mảnh giữa các cặp.';
+      return 'F2L là phần chiếm nhiều thời gian nhất và đang vượt ngưỡng chuẩn (~50%). Hãy tập giảm pause khi chuyển cặp và Look-ahead mượt thay vì xoay vội.';
     case 'OLL':
       return 'OLL đang chậm hơn mức cân bằng (~16%). Hãy ôn nhận diện nhanh từ 2 mặt cạnh và tối ưu fingertrick cho các case OLL thường bị khựng.';
     case 'PLL':
     case 'Last Layer':
-      return 'PLL / Tầng cuối đang mất nhiều thời gian hơn chuẩn. Hãy tập nhận diện 2-side PLL, ghép AUF (U/U\'/U2) mượt và dùng Metronome tăng TPS công thức quen.';
+      return 'PLL đang chiếm tỷ lệ cao hơn chuẩn (~22%). Hãy luyện nhận diện PLL 2 mặt, ghép AUF (U/U\'/U2) mượt và dùng Metronome tăng TPS.';
     default:
       return 'Hãy tập trung luyện thêm bước chiếm nhiều thời gian nhất ở trên để cân bằng lại toàn bộ lượt giải.';
   }
@@ -104,8 +104,9 @@ export function analyzeSingleSolvePhases(phases: number[]): SinglePhaseReport | 
 }
 
 export function analyzeSessionPhases(solves: Solve[]): SessionPhaseSummary | null {
-  const fourPhaseSolves = solves.filter((s) => s.penalty !== 'DNF' && s.phases?.length === 4);
-  const twoPhaseSolves = solves.filter((s) => s.penalty !== 'DNF' && s.phases?.length === 2);
+  const getSplits = (s: Solve) => s.splits ?? s.phases;
+  const fourPhaseSolves = solves.filter((s) => s.penalty !== 'DNF' && getSplits(s)?.length === 4);
+  const twoPhaseSolves = solves.filter((s) => s.penalty !== 'DNF' && getSplits(s)?.length === 2);
 
   // Prefer 4-step CFOP if available, otherwise 2-step
   const chosen =
@@ -124,7 +125,7 @@ export function analyzeSessionPhases(solves: Solve[]): SessionPhaseSummary | nul
   let totalAllMs = 0;
 
   for (const s of chosen.list) {
-    const ph = s.phases!;
+    const ph = getSplits(s)!;
     for (let i = 0; i < chosen.count; i++) {
       sums[i] += ph[i];
       totalAllMs += ph[i];

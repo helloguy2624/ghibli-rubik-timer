@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Brain,
   Copy,
   Disc,
+  Eye,
   Pause,
   Play,
   Plus,
   RefreshCw,
   Search,
   Send,
+  Shuffle,
   Sparkles,
   Star,
   Trash2,
@@ -23,8 +26,16 @@ import {
 import type { TimerSettings } from '../types/rubik';
 import { getThemeClasses } from '../utils/themeTokens';
 import { computeTrimmedAverage, formatTime } from '../utils/wcaStats';
+import {
+  formatNextReviewLabel,
+  isDueForReview,
+  rateSrsCard,
+  type SrsCardState,
+  type SrsRating,
+} from '../utils/srsEngine';
 import { playMetronomeTick, playPbChime } from '../utils/sound';
 import { CfopCaseDiagram } from './CfopCaseDiagram';
+import { TwoSidedPllQuiz } from './TwoSidedPllQuiz';
 
 interface Props {
   settings: TimerSettings;
@@ -32,7 +43,8 @@ interface Props {
   onOpenModalCheck: () => boolean;
 }
 
-type CategoryFilter = 'all' | CfopCategory | 'two-look' | 'favorites';
+type CategoryFilter = 'all' | CfopCategory | 'two-look' | 'due-today' | 'favorites';
+type TrainerSubView = 'library' | 'pll-2side';
 type DrillPhase = 'idle' | 'holding' | 'running';
 type HoldStage = 'brown' | 'gold' | 'green';
 
@@ -44,6 +56,17 @@ interface DrillStorage {
 }
 
 const DRILL_STORAGE_KEY = 'komorebi_cube_cfop_drill_v1';
+const SRS_STORAGE_KEY = 'komorebi_cube_srs_v1';
+
+function loadSrsStorage(): Record<string, SrsCardState> {
+  try {
+    const raw = localStorage.getItem(SRS_STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, SrsCardState>;
+  } catch {
+    // ignore
+  }
+  return {};
+}
 
 function loadDrillStorage(): DrillStorage {
   try {
@@ -71,10 +94,15 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
   const t = getThemeClasses(settings.theme);
 
   const [drillData, setDrillData] = useState<DrillStorage>(() => loadDrillStorage());
+  const [srsMap, setSrsMap] = useState<Record<string, SrsCardState>>(() => loadSrsStorage());
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [subView, setSubView] = useState<TrainerSubView>('library');
   const [category, setCategory] = useState<CategoryFilter>('oll');
   const [subGroup, setSubGroup] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string>('oll-27');
+  const [quizMode, setQuizMode] = useState<boolean>(false);
+  const [quizRevealed, setQuizRevealed] = useState<boolean>(false);
 
   // Setup & Custom alg UI
   const [randomAuf, setRandomAuf] = useState(false);
@@ -103,14 +131,48 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
   const cooldownUntilRef = useRef(0);
   const cooldownTimerRef = useRef(0);
 
-  // Persist drill storage
+  // Debounced persist drill & SRS storage
+  const drillDataRef = useRef(drillData);
+  const srsMapRef = useRef(srsMap);
   useEffect(() => {
-    try {
-      localStorage.setItem(DRILL_STORAGE_KEY, JSON.stringify(drillData));
-    } catch {
-      // ignore
-    }
+    drillDataRef.current = drillData;
+    const tId = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DRILL_STORAGE_KEY, JSON.stringify(drillData));
+      } catch {
+        // ignore
+      }
+    }, 350);
+    return () => window.clearTimeout(tId);
   }, [drillData]);
+
+  useEffect(() => {
+    srsMapRef.current = srsMap;
+    const tId = window.setTimeout(() => {
+      try {
+        localStorage.setItem(SRS_STORAGE_KEY, JSON.stringify(srsMap));
+      } catch {
+        // ignore
+      }
+    }, 350);
+    return () => window.clearTimeout(tId);
+  }, [srsMap]);
+
+  useEffect(() => {
+    const flush = () => {
+      try {
+        localStorage.setItem(DRILL_STORAGE_KEY, JSON.stringify(drillDataRef.current));
+        localStorage.setItem(SRS_STORAGE_KEY, JSON.stringify(srsMapRef.current));
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      flush();
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, []);
 
   // Metronome loop
   useEffect(() => {
@@ -132,6 +194,10 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
     };
   }, []);
 
+  const dueCount = useMemo(() => {
+    return CFOP_CASES.filter((c) => isDueForReview(srsMap[c.id], nowTick)).length;
+  }, [srsMap, nowTick]);
+
   // Category & Sub-groups
   const availableGroups = useMemo(() => {
     const base =
@@ -139,19 +205,28 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
         ? CFOP_CASES
         : category === 'two-look'
         ? CFOP_CASES.filter((c) => c.isTwoLook)
+        : category === 'due-today'
+        ? CFOP_CASES.filter((c) => isDueForReview(srsMap[c.id], nowTick))
         : category === 'favorites'
         ? CFOP_CASES.filter((c) => drillData.favorites.includes(c.id))
         : CFOP_CASES.filter((c) => c.type === category);
 
     return Array.from(new Set(base.map((c) => c.group)));
-  }, [category, drillData.favorites]);
+  }, [category, drillData.favorites, srsMap, nowTick]);
 
   const filteredCases = useMemo(() => {
     const q = search.trim().toLowerCase();
     return CFOP_CASES.filter((c) => {
       if (category === 'two-look' && !c.isTwoLook) return false;
+      if (category === 'due-today' && !isDueForReview(srsMap[c.id], nowTick)) return false;
       if (category === 'favorites' && !drillData.favorites.includes(c.id)) return false;
-      if (category !== 'all' && category !== 'two-look' && category !== 'favorites' && c.type !== category) {
+      if (
+        category !== 'all' &&
+        category !== 'two-look' &&
+        category !== 'due-today' &&
+        category !== 'favorites' &&
+        c.type !== category
+      ) {
         return false;
       }
       if (subGroup !== 'ALL' && c.group !== subGroup) return false;
@@ -165,7 +240,7 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
         custom.some((m) => m.toLowerCase().includes(q))
       );
     });
-  }, [category, subGroup, search, drillData.favorites, drillData.customAlgs]);
+  }, [category, subGroup, search, drillData.favorites, drillData.customAlgs, srsMap, nowTick]);
 
   const selectedCase: CfopCase = useMemo(() => {
     return CFOP_CASES.find((c) => c.id === selectedCaseId) ?? CFOP_CASES[0];
@@ -302,8 +377,44 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
     }
   }, [setDrillPhaseSync, startDrillLoop]);
 
-  // Spacebar capture listener for the Fingertrick Drill Timer
+  const pickRandomQuizCase = useCallback(
+    (updatedMap?: Record<string, SrsCardState>) => {
+      const map = updatedMap ?? srsMap;
+      const now = Date.now();
+      const pool = filteredCases.length > 0 ? filteredCases : CFOP_CASES;
+      // Prioritize cases that are already started and due, then any due case in pool
+      const dueReviewed = pool.filter((c) => map[c.id] && map[c.id].nextReview <= now);
+      const dueAny = pool.filter((c) => isDueForReview(map[c.id], now));
+      const source = dueReviewed.length > 0 ? dueReviewed : dueAny.length > 0 ? dueAny : pool;
+      const others = source.filter((c) => c.id !== selectedCaseId);
+      const pickList = others.length > 0 ? others : source;
+      const chosen = pickList[Math.floor(Math.random() * pickList.length)];
+      if (chosen) {
+        setSelectedCaseId(chosen.id);
+        setQuizRevealed(false);
+      }
+    },
+    [filteredCases, selectedCaseId, srsMap]
+  );
+
+  const handleRateSrs = useCallback(
+    (rating: SrsRating) => {
+      const now = Date.now();
+      const nextCard = rateSrsCard(srsMap[selectedCase.id], rating, now);
+      const nextMap = { ...srsMap, [selectedCase.id]: nextCard };
+      setSrsMap(nextMap);
+      setNowTick(now);
+      if (quizMode) {
+        pickRandomQuizCase(nextMap);
+      }
+    },
+    [pickRandomQuizCase, quizMode, selectedCase.id, srsMap]
+  );
+
+  // Spacebar + SRS 1/2/3 capture listener for the Fingertrick Drill Timer
   useEffect(() => {
+    if (subView !== 'library') return;
+
     const isEditableTarget = (target: HTMLElement | null) => {
       if (!target) return false;
       if (target.tagName === 'TEXTAREA' || target.isContentEditable) return true;
@@ -317,6 +428,17 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (onOpenModalCheck()) return;
       if (isEditableTarget(e.target as HTMLElement | null)) return;
+
+      // SRS quick hotkeys 1 / 2 / 3 when idle
+      if (drillPhaseRef.current === 'idle' && !e.repeat && !e.altKey && !e.ctrlKey) {
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          if (!quizMode || quizRevealed) {
+            e.preventDefault();
+            handleRateSrs(Number(e.key) as SrsRating);
+            return;
+          }
+        }
+      }
 
       if (e.code === 'Escape' && drillPhaseRef.current === 'holding') {
         e.preventDefault();
@@ -368,7 +490,17 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
       window.removeEventListener('keydown', onKeyDown, { capture: true });
       window.removeEventListener('keyup', onKeyUp, { capture: true });
     };
-  }, [beginHolding, onOpenModalCheck, releaseHold, setDrillPhaseSync, stopDrill]);
+  }, [
+    beginHolding,
+    handleRateSrs,
+    onOpenModalCheck,
+    quizMode,
+    quizRevealed,
+    releaseHold,
+    setDrillPhaseSync,
+    stopDrill,
+    subView,
+  ]);
 
   // Touch-only pad handlers (ignore mouse clicks!)
   const handlePadPointerDown = (e: React.PointerEvent) => {
@@ -441,9 +573,9 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4 pb-8">
-      {/* Top Category & Search Filter Bar */}
+      {/* Top Category, SRS, Quiz & Search Filter Bar */}
       <div className={`rounded-2xl border p-4 space-y-3 ${t.card}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -451,27 +583,67 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
                 { id: 'oll', label: 'OLL (57)' },
                 { id: 'pll', label: 'PLL (21)' },
                 { id: 'two-look', label: '2-Look Cơ Bản' },
-                { id: 'all', label: 'Tất cả (119)' },
+                { id: 'due-today', label: `Ôn tập hôm nay (${dueCount})` },
                 { id: 'favorites', label: `Yêu thích (${drillData.favorites.length})` },
+                { id: 'all', label: 'Tất cả (119)' },
               ] as { id: CategoryFilter; label: string }[]
             ).map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => {
+                  setSubView('library');
                   setCategory(tab.id);
                   setSubGroup('ALL');
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  category === tab.id ? 'bg-[#6E8F6A] text-white border-[#6E8F6A]' : t.pill
+                  subView === 'library' && category === tab.id
+                    ? 'bg-[#6E8F6A] text-white border-[#6E8F6A]'
+                    : t.pill
                 }`}
               >
                 {tab.label}
               </button>
             ))}
+
+            <button
+              onClick={() =>
+                setSubView((v) => (v === 'pll-2side' ? 'library' : 'pll-2side'))
+              }
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                subView === 'pll-2side' ? 'bg-[#8FB6C4] text-[#1E2631] border-[#8FB6C4]' : t.pill
+              }`}
+              title="Luyện nhận diện PLL chỉ nhìn đúng 2 mặt Trước + Phải"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Nhận diện PLL 2 mặt
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
+          {subView === 'library' && (
+            <button
+              onClick={() => {
+                if (!quizMode) {
+                  setQuizMode(true);
+                  pickRandomQuizCase();
+                } else {
+                  setQuizMode(false);
+                  setQuizRevealed(false);
+                }
+              }}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                quizMode ? 'bg-[#E09F7D] text-white border-[#E09F7D]' : t.pill
+              }`}
+              title="Ẩn công thức, tự chọn ngẫu nhiên 1 case đến hạn để kiểm tra trí nhớ"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              {quizMode ? 'Đang bật Quiz Random' : 'Quiz Random (SRS)'}
+            </button>
+          )}
+        </div>
+
+        {subView === 'library' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${t.textMuted}`} />
               <input
                 type="text"
@@ -494,10 +666,13 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
               ))}
             </select>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Main Split Workspace: Case Library (left) + Practice & Timer (right) */}
+      {subView === 'pll-2side' ? (
+        <TwoSidedPllQuiz theme={settings.theme} />
+      ) : (
+      /* Main Split Workspace: Case Library (left) + Practice & Timer (right) */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Case Browser List */}
         <div className={`lg:col-span-5 xl:col-span-4 rounded-2xl border p-3 space-y-2 ${t.card}`}>
@@ -605,22 +780,25 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
                     <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${t.badgeSage}`}>
                       {selectedCase.type}
                     </span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${t.badgeSky}`}>
-                      {selectedCase.group}
+                    {(!quizMode || quizRevealed) && (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${t.badgeSky}`}>
+                        {selectedCase.group}
+                      </span>
+                    )}
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${t.pill}`}>
+                      <Brain className="w-3 h-3 inline mr-1 text-[#6E8F6A]" />
+                      {formatNextReviewLabel(srsMap[selectedCase.id])}
                     </span>
                     {selectedCase.isTwoLook && (
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${t.badgeSunset}`}>
                         2-Look
                       </span>
                     )}
-                    {selectedCase.probability && (
-                      <span className={`text-[11px] font-timer ${t.textMuted}`}>
-                        Tỉ lệ: {selectedCase.probability}/{selectedCase.type === 'pll' ? 72 : 54}
-                      </span>
-                    )}
                   </div>
                   <h2 className={`font-display text-xl sm:text-2xl font-bold ${t.textPrimary}`}>
-                    {selectedCase.title}
+                    {quizMode && !quizRevealed
+                      ? '??? — Nhìn hình & giải thử trước khi mở đáp án'
+                      : selectedCase.title}
                   </h2>
                 </div>
               </div>
@@ -689,7 +867,25 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Algorithm Variants */}
+            {/* Algorithm Variants (Hidden in Quiz mode until user clicks Reveal) */}
+            {quizMode && !quizRevealed ? (
+              <div className="pt-1 flex items-center justify-between gap-3">
+                <button
+                  onClick={() => setQuizRevealed(true)}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#6E8F6A] text-white text-xs sm:text-sm font-bold hover:bg-[#5E7E5A] transition cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Eye className="w-4 h-4" />
+                  Hiện công thức & Chấm điểm SRS
+                </button>
+                <button
+                  onClick={() => pickRandomQuizCase()}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${t.pill}`}
+                  title="Đổi sang case ngẫu nhiên khác"
+                >
+                  Đổi câu
+                </button>
+              </div>
+            ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className={`text-xs font-bold uppercase ${t.textMuted}`}>
@@ -805,6 +1001,7 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
                 })}
               </div>
             </div>
+            )}
           </div>
 
           {/* Built-in Fingertrick Drill Timer Card */}
@@ -886,6 +1083,36 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
                   : 'Nhấn giữ Space (PC) hoặc chạm giữ khung này (ĐT) để tập lặp lại'}
               </div>
             </div>
+
+            {/* Anki-style SRS Rating Bar */}
+            {(!quizMode || quizRevealed) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <Brain className="w-3.5 h-3.5 text-[#6E8F6A]" />
+                  <span className={`font-semibold ${t.textMuted}`}>Đánh giá trí nhớ (SRS):</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => handleRateSrs(1)}
+                    className="px-3 py-1.5 rounded-xl border border-[#D95F59]/50 bg-[#D95F59]/15 text-[#D95F59] text-xs font-bold hover:bg-[#D95F59] hover:text-white transition cursor-pointer"
+                  >
+                    Quên (1)
+                  </button>
+                  <button
+                    onClick={() => handleRateSrs(2)}
+                    className="px-3 py-1.5 rounded-xl border border-[#E09F7D]/50 bg-[#E09F7D]/15 text-[#E09F7D] text-xs font-bold hover:bg-[#E09F7D] hover:text-white transition cursor-pointer"
+                  >
+                    Hơi khựng (2)
+                  </button>
+                  <button
+                    onClick={() => handleRateSrs(3)}
+                    className="px-3 py-1.5 rounded-xl border border-[#6E8F6A]/50 bg-[#6E8F6A]/15 text-[#6E8F6A] text-xs font-bold hover:bg-[#6E8F6A] hover:text-white transition cursor-pointer"
+                  >
+                    Mượt (3)
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Case Drill Stats & TPS */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -972,6 +1199,7 @@ export const AlgorithmTrainerView: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

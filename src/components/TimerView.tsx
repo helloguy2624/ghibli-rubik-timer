@@ -19,6 +19,17 @@ import { formatTime, getEffectiveTime } from '../utils/wcaStats';
 import { analyzeSingleSolvePhases, getPhaseNames } from '../utils/phaseAnalysis';
 import { playInspectionAlert } from '../utils/sound';
 import { ScramblePreview } from './ScramblePreview';
+import { Cube3DPreview } from './Cube3DPreview';
+
+const NXN_3D_PUZZLES: PuzzleType[] = [
+  '2x2x2',
+  '3x3x3',
+  '4x4x4',
+  '5x5x5',
+  '3x3 OH',
+  '3x3 Cross/F2L',
+  '3x3 Last Layer',
+];
 
 type TimerPhase = 'idle' | 'arming_inspection' | 'inspecting' | 'holding' | 'running';
 type HoldColorStage = 'brown' | 'gold' | 'green';
@@ -42,6 +53,7 @@ interface Props {
   onDeleteLastSolve: () => void;
   onToggleInspection: () => void;
   onCyclePhasesCount: () => void;
+  onTogglePreviewMode: () => void;
   onOpenModalCheck: () => boolean; // returns true if any modal is open
 }
 
@@ -64,6 +76,7 @@ export const TimerView: React.FC<Props> = ({
   onDeleteLastSolve,
   onToggleInspection,
   onCyclePhasesCount,
+  onTogglePreviewMode,
   onOpenModalCheck,
 }) => {
   const t = getThemeClasses(settings.theme);
@@ -335,7 +348,7 @@ export const TimerView: React.FC<Props> = ({
 
       if (settings.inputMode === 'timer') {
         if (phaseRef.current === 'running') {
-          if (!e.repeat) {
+          if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || settings.phasesCount === 1)) {
             e.preventDefault();
             e.stopPropagation();
             stopSolve();
@@ -396,6 +409,7 @@ export const TimerView: React.FC<Props> = ({
     setPhaseSync,
     settings.inputMode,
     settings.inspectionEnabled,
+    settings.phasesCount,
     startInspection,
     stopSolve,
   ]);
@@ -548,6 +562,17 @@ export const TimerView: React.FC<Props> = ({
           </div>
 
           <div className="flex items-center gap-1">
+            {settings.showScramblePreview && NXN_3D_PUZZLES.includes(puzzle) && (
+              <button
+                onClick={onTogglePreviewMode}
+                className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                  settings.previewMode === '3d' ? t.badgeSage : t.pill
+                }`}
+                title="Chuyển đổi mô phỏng Scramble 2D hoặc 3D tương tác"
+              >
+                {settings.previewMode === '3d' ? '3D' : '2D'}
+              </button>
+            )}
             <button
               onClick={onPrevScramble}
               disabled={!canGoPrevScramble}
@@ -635,7 +660,16 @@ export const TimerView: React.FC<Props> = ({
             )}
             {settings.showScramblePreview && (
               <div className="shrink-0 flex flex-col items-center">
-                <ScramblePreview puzzle={puzzle} scramble={scramble} theme={settings.theme} compact />
+                {settings.previewMode === '3d' && NXN_3D_PUZZLES.includes(puzzle) ? (
+                  <Cube3DPreview
+                    puzzle={puzzle}
+                    scramble={scramble}
+                    theme={settings.theme}
+                    paused={isZen}
+                  />
+                ) : (
+                  <ScramblePreview puzzle={puzzle} scramble={scramble} theme={settings.theme} compact />
+                )}
               </div>
             )}
           </div>
@@ -849,8 +883,10 @@ export const TimerView: React.FC<Props> = ({
       </div>
 
       {/* Instant CFOP / Multi-Phase Breakdown for the solve just completed */}
-      {!isZen && lastSolve?.phases && lastSolve.phases.length > 1 && (() => {
-        const report = analyzeSingleSolvePhases(lastSolve.phases);
+      {!isZen && (() => {
+        const splits = lastSolve?.splits ?? lastSolve?.phases;
+        if (!splits || splits.length <= 1) return null;
+        const report = analyzeSingleSolvePhases(splits);
         if (!report) return null;
         return (
           <div className={`w-full rounded-2xl border p-3.5 space-y-2.5 ${t.card}`}>

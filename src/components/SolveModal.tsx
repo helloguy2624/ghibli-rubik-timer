@@ -100,8 +100,10 @@ export const SolveModal: React.FC<Props> = ({
         </div>
 
         {/* Phase splits if multi-phase was enabled */}
-        {solve.phases && solve.phases.length > 1 && (() => {
-          const report = analyzeSingleSolvePhases(solve.phases);
+        {(() => {
+          const splits = solve.splits ?? solve.phases;
+          if (!splits || splits.length <= 1) return null;
+          const report = analyzeSingleSolvePhases(splits);
           if (!report) return null;
           return (
             <div className={`p-3 rounded-xl border space-y-2 ${t.isNight ? 'bg-[#1A222D] border-[#344252]' : 'bg-[#F6F1E7] border-[#E3D7C3]'}`}>

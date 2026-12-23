@@ -12,19 +12,6 @@ import {
   TrendingUp,
   Zap,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import type { Session, Solve, TimerTheme, WcaSummary } from '../types/rubik';
 import {
   computeChartSeries,
@@ -34,6 +21,7 @@ import {
 } from '../utils/wcaStats';
 import { analyzeSessionPhases } from '../utils/phaseAnalysis';
 import { getThemeClasses } from '../utils/themeTokens';
+import { CanvasCfopChart, CanvasHistogramChart, CanvasLineChart } from './CanvasCharts';
 
 interface Props {
   session: Session;
@@ -60,9 +48,6 @@ export const AnalyticsDashboard: React.FC<Props> = ({
   const chartData = useMemo(() => computeChartSeries(session.solves), [session.solves]);
   const histogramData = useMemo(() => computeHistogramData(session.solves), [session.solves]);
   const phaseSummary = useMemo(() => analyzeSessionPhases(session.solves), [session.solves]);
-
-  const gridColor = t.isNight ? 'rgba(234,227,213,0.08)' : 'rgba(74,63,53,0.08)';
-  const axisColor = t.isNight ? '#9AA8B8' : '#7A6C5D';
 
   const avgRows = [
     { label: 'Mo3', stat: summary.mo3 },
@@ -321,61 +306,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
           {chartData.length > 0 ? (
             <div className="w-full h-64 sm:h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 8, right: 12, left: -14, bottom: 4 }}>
-                  <CartesianGrid stroke={gridColor} strokeDasharray="4 4" />
-                  <XAxis
-                    dataKey="index"
-                    tick={{ fill: axisColor, fontSize: 11 }}
-                    axisLine={{ stroke: gridColor }}
-                  />
-                  <YAxis
-                    tick={{ fill: axisColor, fontSize: 11 }}
-                    axisLine={{ stroke: gridColor }}
-                    domain={['auto', 'auto']}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: t.isNight ? '#232C38' : '#FFFDF8',
-                      borderColor: t.isNight ? '#3A4858' : '#E2D8C5',
-                      borderRadius: '14px',
-                      color: t.isNight ? '#EAE3D5' : '#4A3F35',
-                      fontSize: '12px',
-                    }}
-                    formatter={(val, name) => [`${val}s`, String(name)]}
-                    labelFormatter={(lbl) => `Lần giải #${lbl}`}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Line
-                    type="monotone"
-                    dataKey="rawSec"
-                    name="Thời gian"
-                    stroke="#8FB6C4"
-                    strokeWidth={1.8}
-                    dot={{ r: 2.5, fill: '#8FB6C4' }}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="ao5Sec"
-                    name="Ao5"
-                    stroke="#6E8F6A"
-                    strokeWidth={2.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="ao12Sec"
-                    name="Ao12"
-                    stroke="#E09F7D"
-                    strokeWidth={2.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <CanvasLineChart data={chartData} theme={theme} />
             </div>
           ) : (
             <div className={`h-64 flex items-center justify-center text-xs ${t.textMuted}`}>
@@ -395,40 +326,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
           {histogramData.length > 0 ? (
             <div className="w-full h-64 sm:h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={histogramData} margin={{ top: 8, right: 8, left: -18, bottom: 4 }}>
-                  <CartesianGrid stroke={gridColor} strokeDasharray="4 4" />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: axisColor, fontSize: 10 }}
-                    axisLine={{ stroke: gridColor }}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: axisColor, fontSize: 11 }}
-                    axisLine={{ stroke: gridColor }}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: t.isNight ? '#232C38' : '#FFFDF8',
-                      borderColor: t.isNight ? '#3A4858' : '#E2D8C5',
-                      borderRadius: '14px',
-                      color: t.isNight ? '#EAE3D5' : '#4A3F35',
-                      fontSize: '12px',
-                    }}
-                    formatter={(val) => [`${val} lần`, 'Số lượng']}
-                  />
-                  <Bar dataKey="count" radius={[8, 8, 2, 2]} isAnimationActive={false}>
-                    {histogramData.map((entry, idx) => (
-                      <Cell
-                        key={entry.label}
-                        fill={idx % 2 === 0 ? '#6E8F6A' : '#8FB6C4'}
-                        fillOpacity={0.85}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <CanvasHistogramChart data={histogramData} theme={theme} />
             </div>
           ) : (
             <div className={`h-64 flex items-center justify-center text-xs ${t.textMuted}`}>
@@ -511,38 +409,28 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Actual vs Ideal CFOP % Bar Chart */}
-            <div className="lg:col-span-2 h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
+            {/* Actual vs Ideal CFOP % Canvas Bar Chart + Stacked Allocation */}
+            <div className="lg:col-span-2 space-y-2.5">
+              <div className="w-full h-3 rounded-full overflow-hidden flex gap-0.5">
+                {phaseSummary.steps.map((st) => (
+                  <div
+                    key={st.index}
+                    style={{ width: `${st.avgPct}%`, backgroundColor: st.color }}
+                    title={`${st.name}: ${st.avgPct.toFixed(1)}%`}
+                  />
+                ))}
+              </div>
+              <div className="h-48">
+                <CanvasCfopChart
                   data={phaseSummary.steps.map((s) => ({
                     name: s.name,
                     thucTe: Number(s.avgPct.toFixed(1)),
                     chuan: s.targetPct,
+                    color: s.color,
                   }))}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 2 }}
-                >
-                  <CartesianGrid stroke={gridColor} strokeDasharray="4 4" />
-                  <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 11 }} />
-                  <YAxis tick={{ fill: axisColor, fontSize: 11 }} unit="%" />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: t.isNight ? '#232C38' : '#FFFDF8',
-                      borderColor: t.isNight ? '#3A4858' : '#E2D8C5',
-                      borderRadius: '14px',
-                      color: t.isNight ? '#EAE3D5' : '#4A3F35',
-                      fontSize: '12px',
-                    }}
-                    formatter={(val, name) => [`${val}%`, name === 'thucTe' ? 'Thực tế' : 'CFOP chuẩn']}
-                  />
-                  <Legend
-                    wrapperStyle={{ fontSize: '11px' }}
-                    formatter={(v) => (v === 'thucTe' ? '% Thực tế' : '% CFOP chuẩn')}
-                  />
-                  <Bar dataKey="thucTe" fill="#E09F7D" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="chuan" fill="#6E8F6A" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
+                  theme={theme}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -606,3 +494,5 @@ export const AnalyticsDashboard: React.FC<Props> = ({
     </div>
   );
 };
+
+export default AnalyticsDashboard;

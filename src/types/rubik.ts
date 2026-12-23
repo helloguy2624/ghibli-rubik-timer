@@ -23,6 +23,8 @@ export interface Solve {
   comment?: string;
   /** Optional split durations in ms for multi-phase solving */
   phases?: number[];
+  /** Explicit alias for CFOP splits [crossMs, f2lMs, ollMs, pllMs] */
+  splits?: number[];
 }
 
 export interface Session {
@@ -49,6 +51,7 @@ export interface TimerSettings {
   soundEffects: boolean;
   scrambleFontSize: 'sm' | 'md' | 'lg';
   showScramblePreview: boolean;
+  previewMode: '2d' | '3d';
   floatingParticles: boolean;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpenCheck,
@@ -23,12 +23,13 @@ import { playPbChime } from './utils/sound';
 import { GhibliBackdrop } from './components/GhibliBackdrop';
 import { SessionSidebar } from './components/SessionSidebar';
 import { TimerView } from './components/TimerView';
-import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AlgorithmTrainerView } from './components/AlgorithmTrainerView';
 import { FloatingMusicPlayer } from './components/FloatingMusicPlayer';
 import { SolveModal } from './components/SolveModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TrainerModal } from './components/TrainerModal';
+
+const AnalyticsDashboard = lazy(() => import('./components/AnalyticsDashboard'));
 
 type ActiveTab = 'timer' | 'analytics' | 'trainer';
 
@@ -65,14 +66,35 @@ export function App() {
 
   const t = getThemeClasses(settings.theme);
 
-  // Auto-save to localStorage
+  // Debounced auto-save to localStorage (with beforeunload flush so zero solves are lost)
+  const sessionsRef = useRef(sessions);
+  const activeSessionIdRef = useRef(activeSessionId);
+  const settingsRef = useRef(settings);
+
   useEffect(() => {
-    saveSessions(sessions, activeSessionId);
+    sessionsRef.current = sessions;
+    activeSessionIdRef.current = activeSessionId;
+    const tId = window.setTimeout(() => saveSessions(sessions, activeSessionId), 400);
+    return () => window.clearTimeout(tId);
   }, [sessions, activeSessionId]);
 
   useEffect(() => {
-    saveSettings(settings);
+    settingsRef.current = settings;
+    const tId = window.setTimeout(() => saveSettings(settings), 400);
+    return () => window.clearTimeout(tId);
   }, [settings]);
+
+  useEffect(() => {
+    const flushAll = () => {
+      saveSessions(sessionsRef.current, activeSessionIdRef.current);
+      saveSettings(settingsRef.current);
+    };
+    window.addEventListener('beforeunload', flushAll);
+    return () => {
+      flushAll();
+      window.removeEventListener('beforeunload', flushAll);
+    };
+  }, []);
 
   const summary = useMemo(() => computeWcaSummary(activeSession.solves), [activeSession.solves]);
 
@@ -191,6 +213,7 @@ export function App() {
         puzzle: activeSession.puzzle,
         timestamp: Date.now(),
         phases,
+        splits: phases,
       };
 
       setSessions((prev) =>
@@ -535,6 +558,12 @@ export function App() {
                     phasesCount: prev.phasesCount === 1 ? 4 : prev.phasesCount === 4 ? 2 : 1,
                   }))
                 }
+                onTogglePreviewMode={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    previewMode: prev.previewMode === '2d' ? '3d' : '2d',
+                  }))
+                }
                 onOpenModalCheck={anyModalOpen}
               />
             </div>
@@ -565,15 +594,23 @@ export function App() {
               </button>
             </div>
 
-            <AnalyticsDashboard
-              session={activeSession}
-              summary={summary}
-              theme={settings.theme}
-              precision={settings.precision}
-              onSelectSolve={(solve, indexNumber) =>
-                setSelectedSolveInfo({ solve, indexNumber })
+            <Suspense
+              fallback={
+                <div className={`rounded-2xl border p-8 text-center text-xs ${t.card} ${t.textMuted}`}>
+                  Đang mở Sổ Tay Chuyên Gia Phân Tích...
+                </div>
               }
-            />
+            >
+              <AnalyticsDashboard
+                session={activeSession}
+                summary={summary}
+                theme={settings.theme}
+                precision={settings.precision}
+                onSelectSolve={(solve, indexNumber) =>
+                  setSelectedSolveInfo({ solve, indexNumber })
+                }
+              />
+            </Suspense>
           </div>
         ) : (
           <AlgorithmTrainerView

@@ -239,11 +239,14 @@ export const FloatingMusicPlayer: React.FC<Props> = ({ theme, isZen }) => {
   }, [autoSimilar, currentIndex, queue]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ queue }));
-    } catch {
-      // ignore
-    }
+    const tId = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ queue }));
+      } catch {
+        // ignore
+      }
+    }, 350);
+    return () => window.clearTimeout(tId);
   }, [queue]);
 
   const playNextTrack = useCallback(() => {
@@ -534,6 +537,7 @@ export const FloatingMusicPlayer: React.FC<Props> = ({ theme, isZen }) => {
 
   return (
     <div
+      style={{ willChange: 'transform' }}
       className={`fixed bottom-4 right-4 z-40 transition-opacity duration-150 ${
         isZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}

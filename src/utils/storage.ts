@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: TimerSettings = {
   soundEffects: true,
   scrambleFontSize: 'md',
   showScramblePreview: true,
+  previewMode: '2d',
   floatingParticles: false,
 };
 

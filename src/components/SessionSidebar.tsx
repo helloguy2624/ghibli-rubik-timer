@@ -56,6 +56,7 @@ export const SessionSidebar: React.FC<Props> = ({
   const [newPuzzle, setNewPuzzle] = useState<PuzzleType>('3x3x3');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [displayLimit, setDisplayLimit] = useState(40);
 
   const reversedSolves = [...activeSession.solves]
     .map((solve, idx) => ({ solve, number: idx + 1 }))
@@ -70,6 +71,9 @@ export const SessionSidebar: React.FC<Props> = ({
         solve.scramble.toLowerCase().includes(q)
       );
     });
+
+  const visibleSolves = reversedSolves.slice(0, displayLimit);
+  const remainingCount = Math.max(0, reversedSolves.length - visibleSolves.length);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,12 +301,13 @@ export const SessionSidebar: React.FC<Props> = ({
 
       {/* Solve List */}
       <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 min-h-[200px] max-h-[380px] lg:max-h-[460px]">
-        {reversedSolves.length === 0 ? (
+        {visibleSolves.length === 0 ? (
           <div className={`text-center py-8 text-xs ${t.textMuted}`}>
             Chưa có lần giải nào. Nhấn giữ Space hoặc chạm màn hình để bắt đầu!
           </div>
         ) : (
-          reversedSolves.map(({ solve, number }) => {
+          <>
+          {visibleSolves.map(({ solve, number }) => {
             const eff = getEffectiveTime(solve);
             const isPb = summary.pbSolveId === solve.id;
             return (
@@ -377,7 +382,16 @@ export const SessionSidebar: React.FC<Props> = ({
                 </div>
               </div>
             );
-          })
+          })}
+          {remainingCount > 0 && (
+            <button
+              onClick={() => setDisplayLimit((prev) => prev + 40)}
+              className={`w-full py-2 rounded-xl border text-xs font-semibold cursor-pointer ${t.pill}`}
+            >
+              Xem thêm {Math.min(40, remainingCount)} lượt cũ hơn (còn {remainingCount} lượt)
+            </button>
+          )}
+          </>
         )}
       </div>
     </aside>
