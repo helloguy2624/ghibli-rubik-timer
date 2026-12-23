@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, Copy, MessageSquare, Trash2, X } from 'lucide-react';
 import type { Penalty, Solve, TimerTheme } from '../types/rubik';
 import { formatTime, getEffectiveTime } from '../utils/wcaStats';
+import { analyzeSingleSolvePhases } from '../utils/phaseAnalysis';
 import { getThemeClasses } from '../utils/themeTokens';
 import { ScramblePreview } from './ScramblePreview';
 
@@ -99,20 +100,47 @@ export const SolveModal: React.FC<Props> = ({
         </div>
 
         {/* Phase splits if multi-phase was enabled */}
-        {solve.phases && solve.phases.length > 1 && (
-          <div className={`p-3 rounded-xl border ${t.isNight ? 'bg-[#1A222D] border-[#344252]' : 'bg-[#F6F1E7] border-[#E3D7C3]'}`}>
-            <div className={`text-[11px] font-bold uppercase mb-1.5 ${t.textMuted}`}>
-              Phân chia giai đoạn (Multi-Phase)
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {solve.phases.map((pMs, i) => (
-                <span key={i} className={`px-2 py-1 rounded-lg text-xs font-timer border ${t.pill}`}>
-                  P{i + 1}: {formatTime(pMs, precision)}s
+        {solve.phases && solve.phases.length > 1 && (() => {
+          const report = analyzeSingleSolvePhases(solve.phases);
+          if (!report) return null;
+          return (
+            <div className={`p-3 rounded-xl border space-y-2 ${t.isNight ? 'bg-[#1A222D] border-[#344252]' : 'bg-[#F6F1E7] border-[#E3D7C3]'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-bold uppercase ${t.textMuted}`}>
+                  Phân chia bước giải ({report.steps.length} bước)
                 </span>
-              ))}
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${t.badgeSunset}`}>
+                  Cần cải thiện: {report.weakestStep.name}
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5">
+                {report.steps.map((st) => (
+                  <div key={st.index} style={{ width: `${st.pct}%`, backgroundColor: st.color }} />
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {report.steps.map((st) => (
+                  <div
+                    key={st.index}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs border flex items-center justify-between ${t.pill}`}
+                  >
+                    <span className="font-bold flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full inline-block"
+                        style={{ backgroundColor: st.color }}
+                      />
+                      {st.name}
+                    </span>
+                    <span className="font-timer font-semibold">
+                      {formatTime(st.ms, precision)}s ({st.pct.toFixed(0)}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className={`text-[11px] ${t.textMuted}`}>💡 {report.advice}</p>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Scramble + 2D Preview */}
         <div className={`p-3 rounded-xl border flex flex-col items-center gap-3 ${t.isNight ? 'bg-[#1A222D] border-[#344252]' : 'bg-[#F6F1E7] border-[#E3D7C3]'}`}>

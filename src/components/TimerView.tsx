@@ -6,6 +6,7 @@ import {
   Edit2,
   Eye,
   EyeOff,
+  Layers,
   Lock,
   Sparkles,
   Timer as TimerIcon,
@@ -15,6 +16,7 @@ import {
 import type { Penalty, PuzzleType, Solve, TimerSettings, WcaSummary } from '../types/rubik';
 import { getThemeClasses } from '../utils/themeTokens';
 import { formatTime, getEffectiveTime } from '../utils/wcaStats';
+import { analyzeSingleSolvePhases, getPhaseNames } from '../utils/phaseAnalysis';
 import { playInspectionAlert } from '../utils/sound';
 import { ScramblePreview } from './ScramblePreview';
 
@@ -39,6 +41,7 @@ interface Props {
   onUpdateLastPenalty: (penalty: Penalty) => void;
   onDeleteLastSolve: () => void;
   onToggleInspection: () => void;
+  onCyclePhasesCount: () => void;
   onOpenModalCheck: () => boolean; // returns true if any modal is open
 }
 
@@ -60,6 +63,7 @@ export const TimerView: React.FC<Props> = ({
   onUpdateLastPenalty,
   onDeleteLastSolve,
   onToggleInspection,
+  onCyclePhasesCount,
   onOpenModalCheck,
 }) => {
   const t = getThemeClasses(settings.theme);
@@ -527,6 +531,20 @@ export const TimerView: React.FC<Props> = ({
               <TimerIcon className="w-3 h-3" />
               Quan sát 15s: {settings.inspectionEnabled ? 'BẬT' : 'TẮT'}
             </button>
+            <button
+              onClick={onCyclePhasesCount}
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                settings.phasesCount > 1 ? t.badgeSky : t.pill
+              }`}
+              title="Bấm Space mỗi khi xong 1 bước (Cross → F2L → OLL → PLL)"
+            >
+              <Layers className="w-3 h-3" />
+              {settings.phasesCount === 4
+                ? 'Chia bước: CFOP (4)'
+                : settings.phasesCount === 2
+                ? 'Chia bước: F2L + LL (2)'
+                : 'Chia bước: TẮT'}
+            </button>
           </div>
 
           <div className="flex items-center gap-1">
@@ -693,12 +711,38 @@ export const TimerView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Multi-phase indicator */}
-            {phase === 'running' && settings.phasesCount > 1 && (
-              <div className={`mt-3 text-xs font-timer ${t.textMuted}`}>
-                Giai đoạn {currentPhases.length + 1} / {settings.phasesCount}
-              </div>
-            )}
+            {/* Multi-phase indicator with CFOP step names */}
+            {phase === 'running' && settings.phasesCount > 1 && (() => {
+              const stepNames = getPhaseNames(settings.phasesCount);
+              const currentIdx = currentPhases.length;
+              const currentName = stepNames[currentIdx] ?? `Bước ${currentIdx + 1}`;
+              const isLastStep = currentIdx + 1 >= settings.phasesCount;
+              return (
+                <div className="mt-3 flex flex-col items-center gap-2">
+                  <div className={`text-xs sm:text-sm font-semibold ${t.textPrimary}`}>
+                    Đang giải:{' '}
+                    <span className="text-[#6E8F6A] font-bold">
+                      {currentName} ({currentIdx + 1}/{settings.phasesCount})
+                    </span>
+                    <span className={`ml-1.5 text-xs font-normal ${t.textMuted}`}>
+                      • {isLastStep ? 'Bấm Space để kết thúc' : 'Bấm Space khi xong bước'}
+                    </span>
+                  </div>
+                  {currentPhases.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {currentPhases.map((ms, i) => (
+                        <span
+                          key={i}
+                          className={`px-2 py-0.5 rounded-lg border text-[11px] font-timer ${t.pill}`}
+                        >
+                          {stepNames[i]}: {formatTime(ms, settings.precision)}s
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {phase === 'arming_inspection' && (
               <div className={`mt-3 text-xs font-semibold ${t.textMuted}`}>
@@ -803,6 +847,73 @@ export const TimerView: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Instant CFOP / Multi-Phase Breakdown for the solve just completed */}
+      {!isZen && lastSolve?.phases && lastSolve.phases.length > 1 && (() => {
+        const report = analyzeSingleSolvePhases(lastSolve.phases);
+        if (!report) return null;
+        return (
+          <div className={`w-full rounded-2xl border p-3.5 space-y-2.5 ${t.card}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <Layers className="w-3.5 h-3.5 text-[#6E8F6A]" />
+                <span>Phân tích bước giải vừa rồi</span>
+              </div>
+              <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${t.badgeSunset}`}>
+                Chậm nhất so với chuẩn: {report.weakestStep.name} ({report.weakestStep.pct.toFixed(0)}%)
+              </span>
+            </div>
+
+            {/* Proportional stacked bar */}
+            <div className="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5">
+              {report.steps.map((st) => (
+                <div
+                  key={st.index}
+                  style={{ width: `${st.pct}%`, backgroundColor: st.color }}
+                  title={`${st.name}: ${formatTime(st.ms, settings.precision)}s (${st.pct.toFixed(1)}%)`}
+                />
+              ))}
+            </div>
+
+            {/* Per-step pills */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {report.steps.map((st) => {
+                const isWeak = st.name === report.weakestStep.name && st.deltaPct > 1.5;
+                return (
+                  <div
+                    key={st.index}
+                    className={`px-2.5 py-1.5 rounded-xl border text-xs ${
+                      isWeak
+                        ? t.badgeSunset
+                        : t.isNight
+                        ? 'bg-[#1D2530] border-[#313E4E]'
+                        : 'bg-[#F6F1E7] border-[#E3D7C3]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold flex items-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full inline-block"
+                          style={{ backgroundColor: st.color }}
+                        />
+                        {st.name}
+                      </span>
+                      <span className="font-timer text-[11px] opacity-80">{st.pct.toFixed(0)}%</span>
+                    </div>
+                    <div className="font-timer text-sm font-bold mt-0.5">
+                      {formatTime(st.ms, settings.precision)}s
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className={`text-[11px] leading-relaxed ${t.textMuted}`}>
+              💡 {report.advice}
+            </p>
+          </div>
+        );
+      })()}
     </div>
   );
 };

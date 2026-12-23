@@ -27,7 +27,7 @@ export function createMockSessions(): Session[] {
   const now = Date.now();
   // 28 realistic 3x3 solves showing gradual improvement from ~15.8s down to ~13.4s,
   // with 1 breakthrough sub-11 solve, 1 lockup ~19.4s, 1 +2, and 1 DNF.
-  const rawTimesMs: { ms: number; penalty: 'OK' | '+2' | 'DNF'; comment?: string }[] = [
+  const rawTimesMs: { ms: number; penalty: 'OK' | '+2' | 'DNF'; comment?: string; phases?: number[] }[] = [
     { ms: 16120, penalty: 'OK' },
     { ms: 15480, penalty: 'OK' },
     { ms: 15910, penalty: 'OK' },
@@ -50,12 +50,12 @@ export function createMockSessions(): Session[] {
     { ms: 13780, penalty: 'OK' },
     { ms: 13320, penalty: 'OK' },
     { ms: 13540, penalty: 'OK' },
-    { ms: 12960, penalty: 'OK' },
-    { ms: 13410, penalty: 'OK' },
-    { ms: 12840, penalty: 'OK' },
-    { ms: 13150, penalty: 'OK' },
-    { ms: 12690, penalty: 'OK', comment: 'Look-ahead F2L rất mượt' },
-    { ms: 12920, penalty: 'OK' },
+    { ms: 12960, penalty: 'OK', phases: [2100, 6720, 1760, 2380] },
+    { ms: 13410, penalty: 'OK', phases: [2050, 7120, 1890, 2350] },
+    { ms: 12840, penalty: 'OK', phases: [1880, 6810, 1710, 2440] },
+    { ms: 13150, penalty: 'OK', phases: [1960, 6950, 1780, 2460] },
+    { ms: 12690, penalty: 'OK', comment: 'Look-ahead F2L rất mượt', phases: [1790, 6510, 1810, 2580] },
+    { ms: 12920, penalty: 'OK', phases: [1910, 6790, 1740, 2480] },
   ];
 
   const mainSolves: Solve[] = rawTimesMs.map((item, idx) => ({
@@ -66,6 +66,7 @@ export function createMockSessions(): Session[] {
     puzzle: '3x3x3',
     timestamp: now - (rawTimesMs.length - idx) * 1000 * 60 * 3,
     comment: item.comment,
+    phases: item.phases,
   }));
 
   const ohTimes = [24310, 22950, 23680, 21840, 22410, 20970];

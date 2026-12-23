@@ -515,6 +515,12 @@ export function App() {
                     inspectionEnabled: !prev.inspectionEnabled,
                   }))
                 }
+                onCyclePhasesCount={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    phasesCount: prev.phasesCount === 1 ? 4 : prev.phasesCount === 4 ? 2 : 1,
+                  }))
+                }
                 onOpenModalCheck={anyModalOpen}
               />
             </div>

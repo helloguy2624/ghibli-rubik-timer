@@ -5,6 +5,7 @@ import {
   Award,
   BookOpen,
   Compass,
+  Layers,
   Sparkles,
   Target,
   TrendingDown,
@@ -31,6 +32,7 @@ import {
   formatTime,
   generateInsightReport,
 } from '../utils/wcaStats';
+import { analyzeSessionPhases } from '../utils/phaseAnalysis';
 import { getThemeClasses } from '../utils/themeTokens';
 
 interface Props {
@@ -57,6 +59,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
   const chartData = useMemo(() => computeChartSeries(session.solves), [session.solves]);
   const histogramData = useMemo(() => computeHistogramData(session.solves), [session.solves]);
+  const phaseSummary = useMemo(() => analyzeSessionPhases(session.solves), [session.solves]);
 
   const gridColor = t.isNight ? 'rgba(234,227,213,0.08)' : 'rgba(74,63,53,0.08)';
   const axisColor = t.isNight ? '#9AA8B8' : '#7A6C5D';
@@ -433,6 +436,116 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* CFOP / Multi-Phase Split Coach */}
+      <div className={`rounded-2xl border p-4 space-y-4 ${t.card}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={`font-display text-sm font-bold flex items-center gap-2 ${t.textPrimary}`}>
+            <Layers className="w-4 h-4 text-[#6E8F6A]" />
+            Chuyên Gia Phân Tích Từng Bước (Cross · F2L · OLL · PLL)
+          </h3>
+          {phaseSummary && (
+            <span className={`text-xs px-2.5 py-0.5 rounded-full border ${t.badgeSage}`}>
+              Tổng hợp từ {phaseSummary.sampleCount} lượt giải chia bước
+            </span>
+          )}
+        </div>
+
+        {!phaseSummary ? (
+          <p className={`text-xs leading-relaxed ${t.textMuted}`}>
+            Chưa có lượt giải chia bước nào trong phiên này. Hãy bật nút{' '}
+            <strong className={t.textPrimary}>&ldquo;Chia bước: CFOP (4)&rdquo;</strong> ở màn hình Bấm giờ — mỗi khi xong Cross, F2L, OLL, PLL bạn bấm Space 1 lần để Chuyên gia xác định bước nào đang yếu nhất!
+          </p>
+        ) : (
+          <div className="grid lg:grid-cols-5 gap-4 items-center">
+            <div className="lg:col-span-3 space-y-3">
+              {/* Step breakdown cards */}
+              <div className={`grid ${phaseSummary.steps.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'} gap-2.5`}>
+                {phaseSummary.steps.map((st) => {
+                  const isWeak = st.name === phaseSummary.weakestStepName && st.deltaPct > 1.5;
+                  return (
+                    <div
+                      key={st.index}
+                      className={`p-3 rounded-xl border space-y-1 ${
+                        isWeak
+                          ? t.badgeSunset
+                          : t.isNight
+                          ? 'bg-[#1A222D] border-[#344252]'
+                          : 'bg-[#F6F1E7] border-[#E3D7C3]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full inline-block"
+                            style={{ backgroundColor: st.color }}
+                          />
+                          {st.name}
+                        </span>
+                        <span className="font-timer text-[11px]">{st.avgPct.toFixed(0)}%</span>
+                      </div>
+                      <div className="font-timer text-lg font-bold">
+                        {formatTime(st.avgMs, precision)}s
+                      </div>
+                      <div className={`text-[11px] font-timer ${t.textMuted}`}>
+                        Best: {formatTime(st.bestMs, precision)}s • Chuẩn ~{st.targetPct}%
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Expert coaching diagnosis */}
+              <div
+                className={`p-3.5 rounded-xl border space-y-1 ${
+                  t.isNight ? 'bg-[#1A222D] border-[#344252]' : 'bg-[#FFFDF9] border-[#E3D7C3]'
+                }`}
+              >
+                <div className={`text-xs font-bold ${t.textPrimary}`}>
+                  🎯 {phaseSummary.coachingTitle}
+                </div>
+                <p className={`text-xs leading-relaxed ${t.textMuted}`}>
+                  {phaseSummary.coachingAdvice}
+                </p>
+              </div>
+            </div>
+
+            {/* Actual vs Ideal CFOP % Bar Chart */}
+            <div className="lg:col-span-2 h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={phaseSummary.steps.map((s) => ({
+                    name: s.name,
+                    thucTe: Number(s.avgPct.toFixed(1)),
+                    chuan: s.targetPct,
+                  }))}
+                  margin={{ top: 8, right: 8, left: -18, bottom: 2 }}
+                >
+                  <CartesianGrid stroke={gridColor} strokeDasharray="4 4" />
+                  <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 11 }} />
+                  <YAxis tick={{ fill: axisColor, fontSize: 11 }} unit="%" />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: t.isNight ? '#232C38' : '#FFFDF8',
+                      borderColor: t.isNight ? '#3A4858' : '#E2D8C5',
+                      borderRadius: '14px',
+                      color: t.isNight ? '#EAE3D5' : '#4A3F35',
+                      fontSize: '12px',
+                    }}
+                    formatter={(val, name) => [`${val}%`, name === 'thucTe' ? 'Thực tế' : 'CFOP chuẩn']}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '11px' }}
+                    formatter={(v) => (v === 'thucTe' ? '% Thực tế' : '% CFOP chuẩn')}
+                  />
+                  <Bar dataKey="thucTe" fill="#E09F7D" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="chuan" fill="#6E8F6A" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Outlier Detection Card */}
