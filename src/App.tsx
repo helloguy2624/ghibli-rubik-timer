@@ -25,6 +25,7 @@ import { SessionSidebar } from './components/SessionSidebar';
 import { TimerView } from './components/TimerView';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AlgorithmTrainerView } from './components/AlgorithmTrainerView';
+import { FloatingMusicPlayer } from './components/FloatingMusicPlayer';
 import { SolveModal } from './components/SolveModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TrainerModal } from './components/TrainerModal';
@@ -633,6 +634,9 @@ export function App() {
           onClose={() => setTrainerOpen(false)}
         />
       )}
+
+      {/* Persistent Floating Mini Music Player (continues playing across tabs and during Zen solves) */}
+      <FloatingMusicPlayer theme={settings.theme} isZen={isZen} />
     </div>
   );
 }
