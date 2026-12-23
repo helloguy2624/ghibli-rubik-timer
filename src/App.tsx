@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  BookOpenCheck,
   Dumbbell,
   Moon,
   Settings as SettingsIcon,
@@ -23,11 +24,12 @@ import { GhibliBackdrop } from './components/GhibliBackdrop';
 import { SessionSidebar } from './components/SessionSidebar';
 import { TimerView } from './components/TimerView';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { AlgorithmTrainerView } from './components/AlgorithmTrainerView';
 import { SolveModal } from './components/SolveModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TrainerModal } from './components/TrainerModal';
 
-type ActiveTab = 'timer' | 'analytics';
+type ActiveTab = 'timer' | 'analytics' | 'trainer';
 
 export function App() {
   const [{ sessions: initSessions, activeSessionId: initActiveId }] = useState(() => loadSessions());
@@ -420,6 +422,17 @@ export function App() {
               <BarChart3 className="w-4 h-4" />
               Góc Phân Tích
             </button>
+            <button
+              onClick={() => setActiveTab('trainer')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${
+                activeTab === 'trainer'
+                  ? 'bg-[#6E8F6A] text-white shadow-sm'
+                  : `${t.textMuted} hover:opacity-80`
+              }`}
+            >
+              <BookOpenCheck className="w-4 h-4" />
+              Luyện Công Thức
+            </button>
           </nav>
 
           {/* Right Utilities */}
@@ -525,7 +538,7 @@ export function App() {
               />
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'analytics' ? (
           <div className="space-y-4 pb-8">
             {/* Session picker bar inside Analytics */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -561,6 +574,15 @@ export function App() {
               }
             />
           </div>
+        ) : (
+          <AlgorithmTrainerView
+            settings={settings}
+            onSendToMainTimer={(setupScramble) => {
+              handleSetCustomScramble(setupScramble);
+              setActiveTab('timer');
+            }}
+            onOpenModalCheck={anyModalOpen}
+          />
         )}
       </main>
 

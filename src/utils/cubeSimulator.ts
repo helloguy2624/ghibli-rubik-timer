@@ -110,48 +110,102 @@ function applySingleLayerMove(state: CubeState, n: number, baseFace: FaceName, w
   }
 }
 
+function applyMiddleSlice(state: CubeState, slice: 'M' | 'E' | 'S') {
+  if (slice === 'M') {
+    const u = getCol(state.U, 3, 1);
+    const f = getCol(state.F, 3, 1);
+    const d = getCol(state.D, 3, 1);
+    const b = getCol(state.B, 3, 1);
+    setCol(state.U, 3, 1, [...b].reverse());
+    setCol(state.F, 3, 1, u);
+    setCol(state.D, 3, 1, f);
+    setCol(state.B, 3, 1, [...d].reverse());
+  } else if (slice === 'E') {
+    // Follows D direction
+    const f = getRow(state.F, 3, 1);
+    const r = getRow(state.R, 3, 1);
+    const b = getRow(state.B, 3, 1);
+    const l = getRow(state.L, 3, 1);
+    setRow(state.F, 3, 1, l);
+    setRow(state.R, 3, 1, f);
+    setRow(state.B, 3, 1, r);
+    setRow(state.L, 3, 1, b);
+  } else {
+    // S follows F direction
+    const u = getRow(state.U, 3, 1);
+    const r = getCol(state.R, 3, 1);
+    const d = getRow(state.D, 3, 1);
+    const l = getCol(state.L, 3, 1);
+    setRow(state.U, 3, 1, [...l].reverse());
+    setCol(state.R, 3, 1, u);
+    setRow(state.D, 3, 1, [...r].reverse());
+    setCol(state.L, 3, 1, d);
+  }
+}
+
 export function simulateNxNScramble(n: number, scramble: string): CubeState {
   const state = createSolvedCube(n);
   const tokens = scramble
+    .replace(/[()]/g, ' ')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
 
   for (const token of tokens) {
-    // Handle M, r, l, etc.
     let working = token;
-    if (working.startsWith('M')) {
-      // M follows L direction on middle slice (for 3x3)
-      const count = working.endsWith('2') ? 2 : working.endsWith("'") ? 3 : 1;
-      for (let k = 0; k < count; k++) {
-        // Approximate M via R + L' + x' (or direct slice)
-        if (n === 3) {
-          const u = getCol(state.U, 3, 1);
-          const f = getCol(state.F, 3, 1);
-          const d = getCol(state.D, 3, 1);
-          const b = getCol(state.B, 3, 1);
-          setCol(state.U, 3, 1, [...b].reverse());
-          setCol(state.F, 3, 1, u);
-          setCol(state.D, 3, 1, f);
-          setCol(state.B, 3, 1, [...d].reverse());
+    // Normalize 2' (e.g. U2' -> U2)
+    if (working.endsWith("2'")) {
+      working = `${working.slice(0, -1)}`;
+    }
+
+    const turnsFromMod = (mod: string) =>
+      mod === '2' ? 2 : mod === "'" || mod === '3' ? 3 : 1;
+
+    // Middle slices M, E, S (for 3x3)
+    const sliceMatch = working.match(/^([MES])(2|3|')?$/);
+    if (sliceMatch && n === 3) {
+      const slice = sliceMatch[1] as 'M' | 'E' | 'S';
+      const turns = turnsFromMod(sliceMatch[2] || '');
+      for (let t = 0; t < turns; t++) applyMiddleSlice(state, slice);
+      continue;
+    }
+
+    // Cube rotations x, y, z (for 3x3)
+    const rotMatch = working.match(/^([xyz])(2|3|')?$/);
+    if (rotMatch && n === 3) {
+      const axis = rotMatch[1] as 'x' | 'y' | 'z';
+      const turns = turnsFromMod(rotMatch[2] || '');
+      for (let t = 0; t < turns; t++) {
+        if (axis === 'x') {
+          applySingleLayerMove(state, 3, 'R', 1);
+          for (let k = 0; k < 3; k++) applyMiddleSlice(state, 'M');
+          for (let k = 0; k < 3; k++) applySingleLayerMove(state, 3, 'L', 1);
+        } else if (axis === 'y') {
+          applySingleLayerMove(state, 3, 'U', 1);
+          for (let k = 0; k < 3; k++) applyMiddleSlice(state, 'E');
+          for (let k = 0; k < 3; k++) applySingleLayerMove(state, 3, 'D', 1);
+        } else {
+          applySingleLayerMove(state, 3, 'F', 1);
+          applyMiddleSlice(state, 'S');
+          for (let k = 0; k < 3; k++) applySingleLayerMove(state, 3, 'B', 1);
         }
       }
       continue;
     }
 
     // Lowercase wide moves like r, u, f (common in OLL/PLL)
-    const lowerMatch = working.match(/^([rufldb])(2|')?$/);
+    const lowerMatch = working.match(/^([rufldb])(2|3|')?$/);
     if (lowerMatch) {
       working = `${lowerMatch[1].toUpperCase()}w${lowerMatch[2] ?? ''}`;
     }
 
-    const match = working.match(/^([URFDLB])(w)?(2|')?$/);
+    const match = working.match(/^([URFDLB])(w)?(2|3|')?$/);
     if (!match) continue;
 
     const face = match[1] as FaceName;
     const isWide = Boolean(match[2]);
     const mod = match[3] || '';
-    const turns = mod === '2' ? 2 : mod === "'" ? 3 : 1;
+    const turns = turnsFromMod(mod);
     const depth = isWide ? Math.min(2, n - 1) : 1;
 
     for (let t = 0; t < turns; t++) {
